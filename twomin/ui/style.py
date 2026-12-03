@@ -61,6 +61,7 @@ QLabel#section {{ color: {MUTED}; font-size: {META}pt; font-weight: 600; }}
 QLabel#keys, QLabel#hint {{ color: {FAINT}; font-size: {KEYS}pt; }}
 QLabel#nudge {{ color: {POLLEN}; font-size: {META}pt; }}
 QLabel#score {{ color: {MUTED}; font-size: {META}pt; }}
+QLabel#empty {{ color: {MUTED}; font-size: {BODY}pt; }}
 
 QLineEdit {{
     background: {RAISED}; border: 1px solid {LINE}; border-radius: 10px;
@@ -84,6 +85,9 @@ QListWidget::item:hover:!selected {{ background: #1c1d26; }}
 QWidget#row, QWidget#row QLabel {{ background: transparent; }}
 QLabel#rowtitle {{ font-size: {BODY + 0.5}pt; font-weight: 600; }}
 QLabel#rowmeta {{ color: {MUTED}; font-size: {META}pt; }}
+QListWidget#history::item:disabled {{ color: {FAINT}; font-size: {KEYS}pt; padding: 10px 12px 2px 12px; border: none; background: transparent; }}
+QLabel#detail {{ font-size: {BODY}pt; }}
+QScrollArea#detail, QWidget#detailbody {{ background: transparent; }}
 QListWidget#past {{ font-size: {META}pt; color: {MUTED}; }}
 QListWidget#past::item {{ padding: 3px 8px; }}
 QListWidget#past::item:selected {{ color: {TEXT}; }}

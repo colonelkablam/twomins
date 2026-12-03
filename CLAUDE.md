@@ -85,6 +85,7 @@ twomin/
 │   ├── mini.py      # on-top timer: RUN (countdown / focus count-up) → FINISH → UNDO
 │   ├── switch.py    # Switch: a QCheckBox painted as a sliding on/off pill
 │   ├── settings.py  # Settings window: reset all data (typed "clear data", backup first)
+│   ├── history.py   # History window: every started task + search; read-only
 │   └── style.py     # tokens, type scale, font loading, QSS (the one place for the look)
 └── assets/          # icon.svg, chime.wav
 tests/test_core.py   # core tests (plain asserts; pytest-compatible)
@@ -130,6 +131,11 @@ beyond what's passed in. Styling only in `ui/style.py`.
   tasks. `let_go` hides a task for good without calling it done.
   The picker's top line shows the last 7 days (starts, time, flows) and each task shows its
   totals: this week's if it has any, otherwise all-time "so far". Never a row of zeros.
+- **History** (`ui/history.py`): a record of *starts*, not a task list. Every task ever started
+  (open, done, let go), newest first, grouped This week / Earlier; one search box over titles,
+  actions and notes (`Store.history()`); selecting one shows its starts (`sessions_for()`).
+  Read-only: no filters, sorting or editing. The picker's tally adds "✓ N done" (`done_since()`),
+  and an empty picker says "Nothing waiting to start" rather than showing a blank box.
 - **At work / personal** (not "spaces": one switch, no lists to manage). `tasks.work` (migration 5);
   new tasks take the current side. "At work" is held only by the running instance
   (`Controller.at_work`, never saved): unticked on every start, flipped by the picker's switch,
@@ -155,6 +161,7 @@ One scheme across the app. Keep new keys inside it.
 | Alt+W / Alt+A | work switch for what's in front of you: "At work" in the picker, the task's Personal/Work chip on the actions screen / see all (this popup only) |
 | Ctrl+R | pick a task for me |
 | Ctrl+, | settings (also the ⚙ in the picker's corner and the tray menu) |
+| Ctrl+H | history (also "History" next to the ⚙, and the tray menu) |
 | ⇧D / ⇧S | whole task done / stop (⇧S is an alias for Esc). Not Ctrl+D/Ctrl+S: those mean close and save elsewhere and get pressed by reflex |
 | N · + · U | timer only (no text box there): note · another round (= and 2 work too) · undo |
 

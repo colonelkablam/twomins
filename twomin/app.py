@@ -115,6 +115,13 @@ class Controller(QObject):
         if not self.keep_alive():
             self.app.quit()
 
+    def show_history(self) -> None:
+        from .ui.history import History
+        self._history = History(self.store)     # read-only, so fine even mid-timer
+        self._history.show()
+        self._history.raise_()
+        self._history.activateWindow()
+
     def show_settings(self) -> None:
         from .ui.settings import Settings
         if self.busy:                      # never reset under a running timer
@@ -138,11 +145,13 @@ class Controller(QObject):
         self._stats = QAction("", menu, enabled=False)
         quit_ = QAction("Quit", menu, triggered=self.app.quit)
         settings = QAction("Settings…", menu, triggered=self.show_settings)
+        history = QAction("History…", menu, triggered=self.show_history)
         menu.addAction(go)
         menu.addAction(self._work_action)
         menu.addSeparator()
         menu.addAction(self._stats)
         menu.addSeparator()
+        menu.addAction(history)
         menu.addAction(settings)
         menu.addAction(quit_)
         menu.aboutToShow.connect(self._refresh_stats)

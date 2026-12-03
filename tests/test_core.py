@@ -151,6 +151,30 @@ def test_reset_backs_up_first():
     assert old.count_open() == 1 and old.notes_for(a.id) == ["note"]
 
 
+def test_done_counted():
+    s = Store(":memory:")
+    a, b = s.add_task("a"), s.add_task("b")
+    sa = s.start_session(a.id, ["x"]); s.end_session(sa.id, 60, 0, DONE)
+    sb = s.start_session(b.id, ["y"]); s.end_session(sb.id, 60, 0, STOPPED)
+    assert s.done_since(7) == 1 and s.count_open() == 1
+
+
+def test_history():
+    s = Store(":memory:")
+    a, b, c = s.add_task("ebay parcel"), s.add_task("solar form"), s.add_task("never started")
+    sa = s.start_session(a.id, ["find box", "print label"]); s.end_session(sa.id, 300, 0, DONE)
+    s.add_note(a.id, sa.id, "tape in drawer")
+    sb = s.start_session(b.id, ["open email"]); s.end_session(sb.id, 120, 0, STOPPED)
+    h = s.history()
+    assert [r["title"] for r in h] == ["solar form", "ebay parcel"]   # started only, newest first
+    assert h[1]["done"] and h[1]["seconds"] == 300
+    assert [r["title"] for r in s.history("label")] == ["ebay parcel"]   # matches actions
+    assert [r["title"] for r in s.history("drawer")] == ["ebay parcel"]  # and notes
+    assert s.history("100%") == []
+    (one,) = s.sessions_for(a.id)
+    assert one["steps"] == ["find box", "print label"] and one["notes"] == ["tape in drawer"]
+
+
 if __name__ == "__main__":
     test_countdown(); test_store(); test_recent_steps(); test_close_orphans()
-    test_migrates_old_db(); test_short_list_search_and_let_go(); test_flows_counted(); test_week_totals(); test_step_checks(); test_hide_and_rename_actions(); test_work_and_personal_sides(); test_reset_backs_up_first(); print("ok")
+    test_migrates_old_db(); test_short_list_search_and_let_go(); test_flows_counted(); test_week_totals(); test_step_checks(); test_hide_and_rename_actions(); test_work_and_personal_sides(); test_reset_backs_up_first(); test_done_counted(); test_history(); print("ok")

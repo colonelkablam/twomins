@@ -256,6 +256,54 @@ class Store:
         return [r[0] for r in self.db.execute(
             "SELECT text FROM notes WHERE task_id=? ORDER BY id", (task_id,))]
 
+    # ---- history: a record of starts, for reading (nothing here edits anything)
+    def history(self, text: str = "", limit: int = 500) -> list[dict]:
+        """Every task that has been started, newest start first; open, done or let go.
+
+        `text` matches the task title, any action typed for it, or its notes.
+        """
+        args: tuple = ()
+        match = ""
+        if text.strip():
+            like = "%" + text.strip().replace("\\", "\\\\").replace("%", "\\%") \
+                .replace("_", "\\_") + "%"
+            match = ("AND (t.title LIKE ? ESCAPE '\\' "
+                     "OR EXISTS (SELECT 1 FROM sessions x WHERE x.task_id=t.id "
+                     "AND x.steps LIKE ? ESCAPE '\\') "
+                     "OR EXISTS (SELECT 1 FROM notes n WHERE n.task_id=t.id "
+                     "AND n.text LIKE ? ESCAPE '\\'))")
+            args = (like, like, like)
+        rows = self.db.execute(f"""
+            SELECT t.id, t.title, t.work, t.done, t.let_go, COUNT(s.id),
+                   COALESCE(SUM(s.seconds), 0), COALESCE(SUM(s.flow_seconds), 0), MAX(s.started)
+            FROM tasks t JOIN sessions s ON s.task_id=t.id
+            WHERE 1 {match}
+            GROUP BY t.id ORDER BY MAX(s.started) DESC LIMIT ?""", (*args, limit)).fetchall()
+        keys = ("id", "title", "work", "done", "let_go", "starts", "seconds", "flow_seconds", "last")
+        return [dict(zip(keys, r)) for r in rows]
+
+    def sessions_for(self, task_id: int) -> list[dict]:
+        """One task's starts, newest first, each with its actions and the notes made in it.
+
+        Notes not tied to a start come last as a start-less entry (started=None).
+        """
+        out = []
+        for sid, started, steps, secs, flow, outcome in self.db.execute(
+                "SELECT id, started, steps, COALESCE(seconds, 0), flow_seconds, outcome "
+                "FROM sessions WHERE task_id=? ORDER BY id DESC", (task_id,)):
+            notes = [r[0] for r in self.db.execute(
+                "SELECT text FROM notes WHERE session_id=? ORDER BY id", (sid,))]
+            out.append({"started": started, "steps": [x for x in steps.split("\n") if x],
+                        "seconds": secs, "flow_seconds": flow, "outcome": outcome,
+                        "notes": notes})
+        loose = [r[0] for r in self.db.execute(
+            "SELECT text FROM notes WHERE task_id=? AND session_id IS NULL ORDER BY id",
+            (task_id,))]
+        if loose:
+            out.append({"started": None, "steps": [], "seconds": 0, "flow_seconds": 0,
+                        "outcome": None, "notes": loose})
+        return out
+
     # ---- stats: count STARTS, not completions
     def flows_since(self, days: int = 7) -> tuple[int, int]:
         """(sessions that reached flow, total seconds in flow). A second reward, counted up."""
@@ -269,6 +317,12 @@ class Store:
         return self.db.execute(
             "SELECT COALESCE(SUM(seconds), 0) FROM sessions WHERE started >= ?",
             (_ago(days),)).fetchone()[0]
+
+    def done_since(self, days: int = 7) -> int:
+        """Whole tasks finished in the last `days` days (an undone "done" doesn't count)."""
+        return self.db.execute(
+            "SELECT COUNT(DISTINCT s.task_id) FROM sessions s JOIN tasks t ON t.id=s.task_id "
+            "WHERE s.outcome=? AND t.done=1 AND s.ended >= ?", (DONE, _ago(days))).fetchone()[0]
 
     def starts_since(self, days: int = 7) -> int:
         since = _ago(days)

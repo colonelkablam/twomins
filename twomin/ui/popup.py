@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 from ..core.models import Task
 from ..core.steps import is_vague, split_step
 from ..core.store import Store
-from .style import ACCENT, FLOW, GEAR_SVG, keys
+from .style import ACCENT, FLOW, GEAR_SVG, LEAF, keys
 from .switch import Switch
 
 
@@ -90,6 +90,9 @@ class PickPage(QWidget):
         self.list.setFocusPolicy(Qt.StrongFocus)
         self.week = _score()
         self.older = _label("", "meta")
+        self.empty = _label("", "empty")
+        self.empty.setTextFormat(Qt.RichText)
+        self.empty.setAlignment(Qt.AlignCenter)
         self.status = _label("", "meta")
         footer = _label(keys(("⏎", "choose"), ("↓↑", "list"), ("Ctrl+R", "pick for me"),
                              ("Esc", "close")), "keys")
@@ -100,6 +103,10 @@ class PickPage(QWidget):
         gear.setFocusPolicy(Qt.NoFocus)
         gear.setToolTip("Settings (Ctrl+,)")
         gear.clicked.connect(self._open_settings)
+        past = QPushButton("History", objectName="quiet")
+        past.setFocusPolicy(Qt.NoFocus)
+        past.setToolTip("Everything you've started (Ctrl+H)")
+        past.clicked.connect(self._open_history)
 
         lay = QVBoxLayout(self)
         lay.setSpacing(10)
@@ -114,10 +121,12 @@ class PickPage(QWidget):
         lay.addSpacing(4)
         lay.addLayout(_headed(self.side, _label(LIST_KEYS % "let go", "meta", wrap=False)))
         lay.addWidget(self.list, 1)
+        lay.addWidget(self.empty, 1)
         lay.addWidget(self.older)
         lay.addWidget(self.status)
         bottom = QHBoxLayout()
         bottom.addWidget(footer, 1)
+        bottom.addWidget(past)
         bottom.addWidget(gear)                     # settings: in the corner, out of the way
         lay.addLayout(bottom)
 
@@ -126,6 +135,7 @@ class PickPage(QWidget):
         self.list.itemActivated.connect(lambda it: self._choose(it.data(Qt.UserRole)))
         QShortcut(QKeySequence("Ctrl+R"), self, activated=self._random)
         QShortcut(QKeySequence("Ctrl+,"), self, activated=self._open_settings)
+        QShortcut(QKeySequence("Ctrl+H"), self, activated=self._open_history)
         # Scoped to this page: the actions screen has its own Alt+W (the task's Work chip).
         QShortcut(QKeySequence("Alt+W"), self, activated=self.work_box.toggle,
                   context=Qt.WidgetWithChildrenShortcut)
@@ -166,12 +176,31 @@ class PickPage(QWidget):
             self.list.setItemWidget(it, row)
         if self.list.count():
             self.list.setCurrentRow(0)
+        # Nothing open: say so kindly instead of showing a blank box.
+        blank = not needle and not self.tasks
+        self.list.setVisible(not blank)
+        self.empty.setVisible(blank)
+        self.older.setVisible(bool(self.older.text()) and not blank)
+        if blank and self.older.text():          # open tasks exist, just not recent ones
+            self.empty.setText("Nothing from the last two weeks.<br>"
+                               "Type to find an older one, or something new.")
+        elif blank:
+            other = (self.store.count_open(work=not self.at_work)
+                     if self._side() is not None else 0)
+            where = f"<br>{_plural(other, 'task')} {'personal' if self.at_work else 'at work'}: Alt+W" \
+                if other else ""
+            self.empty.setText(f"Nothing waiting to start.<br>Type the next thing above.{where}")
 
     def _open_settings(self) -> None:
         from .settings import Settings
         self._settings = Settings(self.store, self.window())
         self._settings.data_reset.connect(self.reload)
         self._settings.open()
+
+    def _open_history(self) -> None:
+        from .history import History
+        self._history = History(self.store, self.window())
+        self._history.open()
 
     def _side(self) -> bool | None:
         return None if self.see_all else self.at_work
@@ -192,7 +221,9 @@ class PickPage(QWidget):
             return
         f, _ = self.store.flows_since(7)
         flows = f'&nbsp;&nbsp;<span style="color:{FLOW}">✦ {_plural(f, "flow")}</span>' if f else ""
-        self.week.setText(f'<b style="color:{ACCENT}">{_plural(n, "start")}</b>{flows}<br>'
+        d = self.store.done_since(7)
+        done = f'&nbsp;&nbsp;<span style="color:{LEAF}">✓ {d} done</span>' if d else ""
+        self.week.setText(f'<b style="color:{ACCENT}">{_plural(n, "start")}</b>{flows}{done}<br>'
                           f"{_dur(secs)} in the last 7 days")
 
     def eventFilter(self, obj, ev):
