@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "twomin"
 version = "0.1.0"
 description = "Two-minute start timer for getting going on avoided tasks"
+license = "MIT"
 requires-python = ">=3.11"
 dependencies = ["PySide6>=6.6"]
 
