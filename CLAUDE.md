@@ -94,7 +94,7 @@ twomin/
 │   ├── settings.py  # Settings window: version + update; reset all data (typed "clear data", backup first)
 │   ├── shortcut.py  # ctrl("H"): the Control key on both Linux and macOS (Qt's Ctrl is ⌘ on a Mac)
 │   ├── history.py   # History window: every started task + search; read-only
-│   ├── about.py     # How to use & about (tray menu only): four steps, credits, MIT/no-liability
+│   ├── about.py     # "About twomins…" (tray menu only): how to use, credits, MIT/no-liability
 │   └── style.py     # tokens, type scale, font loading, QSS (the one place for the look)
 └── assets/          # icon.svg, chime.wav
 tests/test_core.py   # core tests (plain asserts; pytest-compatible)

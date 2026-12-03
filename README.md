@@ -45,8 +45,8 @@ Tasks leave the list when they're done, when they fade (untouched for two weeks)
 let them go (⇧Del in the list). History is kept either way.
 
 ## The tray / menu-bar icon
-Click the small "2" icon: start twomins, the At work switch, this week's count, **How to use &
-about…** (the four steps in brief, credits, licence), History, Settings and Quit.
+Click the small "2" icon: start twomins, the At work switch, this week's count, **About
+twomins…** (how to use in brief, credits, licence), History, Settings and Quit.
 
 ## History
 **History** next to the ⚙ in the picker, Ctrl+H, or **History…** in the tray menu. Every task

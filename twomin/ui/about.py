@@ -1,4 +1,4 @@
-"""How to use & about: from the tray menu only. Never shown by itself, never in the start flow."""
+"""About twomins (how to use, credits, licence): from the tray menu only. Never shown by itself, never in the start flow."""
 from __future__ import annotations
 
 import sys

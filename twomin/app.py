@@ -167,7 +167,7 @@ class Controller(QObject):
         quit_ = QAction("Quit", menu, triggered=self.app.quit)
         settings = QAction("Settings…", menu, triggered=self.show_settings)
         history = QAction("History…", menu, triggered=self.show_history)
-        about = QAction("How to use & about…", menu, triggered=self.show_about)
+        about = QAction("About twomins…", menu, triggered=self.show_about)
         menu.addAction(go)
         menu.addAction(self._work_action)
         menu.addSeparator()
