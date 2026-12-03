@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QObject, Qt, QTimer
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from . import notify
+from . import macos, notify
 from .core.models import DONE, EARLY, STOPPED
 from .core.store import Store
 from .ui.mini import MiniTimer
@@ -32,6 +32,8 @@ class Controller(QObject):
         self.sync_work = None
         self.tray = self._make_tray() if tray else None
         self._refresh_stats()
+        if macos.IS_MAC and (tray or resident):
+            app.applicationStateChanged.connect(self._mac_reopen)
         if tray or resident:                       # the instance watches for a long sleep
             self._last_tick = time.time()
             self._sleep_watch = QTimer(self, interval=60_000, timeout=self._check_sleep)
@@ -54,6 +56,15 @@ class Controller(QObject):
         if now - self._last_tick > self.SLEEP_RESET and self.at_work:
             self.set_at_work(False)
         self._last_tick = now
+
+    def _mac_reopen(self, state) -> None:
+        # Mac habit: opening an app that's already running (Spotlight, the Shortcuts hotkey)
+        # shows its window. Only when nothing of ours is on screen, so it never interrupts.
+        if state != Qt.ApplicationActive or self.busy:
+            return
+        if any(w.isVisible() for w in self.app.topLevelWidgets()):
+            return
+        QTimer.singleShot(0, self.show_popup)
 
     # ---- state the IPC layer asks about
     @property
@@ -119,6 +130,7 @@ class Controller(QObject):
         from .ui.history import History
         self._history = History(self.store)     # read-only, so fine even mid-timer
         self._history.show()
+        macos.activate()
         self._history.raise_()
         self._history.activateWindow()
 
@@ -129,6 +141,7 @@ class Controller(QObject):
         self._settings = Settings(self.store)
         self._settings.data_reset.connect(self._refresh_stats)
         self._settings.show()
+        macos.activate()
         self._settings.raise_()
         self._settings.activateWindow()
 

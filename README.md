@@ -69,16 +69,52 @@ actions and any notes. It's for looking back, not managing: nothing in it edits 
 Stop is Esc, done needs Shift (⇧D), and the beep doesn't take your keyboard, so a stray key
 typed into another window can't end a session. Super+T brings a running timer forward.
 
+**On a Mac:** Ctrl means the **Control** key, not ⌘, so the keys are the same as on Linux and
+don't clash with macOS's own (⌘H hides an app). ⌘, also opens Settings. Alt is **Option**.
+F2 is fn+F2 and ⇧Del is fn+⇧+Delete on a laptop keyboard.
+
 ## Install
 
-**You need:** Linux with Python 3.11 or newer, `git`, and `sudo` for the system packages.
+There are two ways to have a copy:
+- **To use it** (`--release`): the newest release, and **Settings → Check for updates**
+  moves you to the next one with one click. Start here if you're not changing the code.
+- **To develop it** (no flag): whatever is on `main`. You update it with `git pull`.
+
+### On a Mac
+
+**You need:** macOS 12 or newer (Apple Silicon or Intel) and about 10 minutes.
+
+1. Open **Terminal** (Spotlight: type "Terminal") and paste:
+   ```bash
+   git clone https://github.com/colonelkablam/twomins.git ~/twomins
+   ```
+   If the Mac has never used `git`, it offers to install Apple's "command line developer
+   tools". Click **Install**, wait for it to finish, then paste the line again.
+2. Then:
+   ```bash
+   cd ~/twomins && ./install.sh --release
+   ```
+   macOS's own Python is too old, so the installer asks to download a private copy with
+   **uv** (from astral.sh). Press Enter. It doesn't change anything else on the Mac.
+3. twomins is now in the **menu bar** (the round "2"), starts when you log in, and is in
+   Spotlight. Click the icon, or open twomins from Spotlight, and type what you're avoiding.
+4. **A hotkey (optional, once):** open the **Shortcuts** app and make a new shortcut. Add the
+   action **Open App** and choose **twomins**. Click ⓘ (top right) → **Add Keyboard Shortcut**
+   and press **Control+Option+T**.
+
+macOS may ask once whether twomins can show notifications: say yes, so you get the beep message.
+Keep the `~/twomins` folder: the app runs from it.
+
+### On Linux
+
+**You need:** Python 3.11 or newer, `git`, and `sudo` for the system packages.
 Tested day to day on **Fedora with GNOME (Wayland)**. Ubuntu 24.04 passes an automated install
-test in a container but hasn't been used for real yet. Anything else may work; see the table.
+test but hasn't been used for real yet. Anything else may work; see the table.
 
 ```bash
 git clone https://github.com/colonelkablam/twomins.git ~/Projects/twomins
 cd ~/Projects/twomins
-./install.sh
+./install.sh --release        # or just ./install.sh for a development copy
 ```
 
 The installer:
@@ -94,42 +130,63 @@ run `./install.sh` once more.
 
 Then press **Super+T** and type what you're avoiding.
 
-| | Packages | Super+T and tray | Checked |
+| | Packages | Hotkey and tray | Checked |
 |---|---|---|---|
-| **Fedora** (38+), GNOME | automatic (dnf) | automatic (tray after one log out, see above) | daily use; container test |
-| **Ubuntu** (24.04+), GNOME | automatic (apt) | automatic. Ubuntu's tray support is built in | container test only |
+| **Fedora** (38+), GNOME | automatic (dnf) | automatic (tray after one log out, see above) | daily use; CI |
+| **Ubuntu** (24.04+), GNOME | automatic (apt) | automatic. Ubuntu's tray support is built in | CI only |
+| **macOS** 12+ | Python via uv if needed | menu bar automatic; hotkey via Shortcuts (above) | CI (Apple Silicon and Intel); real Mac: first tries |
 | Ubuntu 22.04 | | | not supported (Python 3.10; needs 3.11+) |
 | Other distros or desktops | skipped, with a list of what to install | menu and autostart work everywhere; set the shortcut by hand (the installer prints the command) | not yet |
 
 ### Uninstall
     ./uninstall.sh
 
-Removes the menu entry, autostart, icon and hotkey. Keeps your data
-(`~/.local/share/twomin`) and the system packages; delete the folder afterwards if you like.
+Removes the menu entry or app, autostart and hotkey. Keeps your data and the system packages;
+delete the folder afterwards if you like.
 
 ## Update
-    cd ~/Projects/twomins && git pull
-    .venv/bin/twomin --quit; setsid -f .venv/bin/twomin --tray >/dev/null 2>&1
+**A release copy:** ⚙ Settings → **Check for updates** → **Update and restart**. It only
+goes online when you click, backs up your data first, and links to what's new. Or in a
+terminal: `~/twomins/.venv/bin/twomin --update`. `twomin --version` says which version you have.
+
+**A development copy:**
+
+    cd ~/Projects/twomins && git pull && .venv/bin/twomin --restart
 
 The install is editable, so a restart picks up new code. The database upgrades itself on
 first launch. Re-run `./install.sh` only if the installer itself changed.
 
 Quick test without waiting two minutes: `.venv/bin/twomin --quit; .venv/bin/twomin --seconds 10`
-(then restart the tray as above).
+(then `.venv/bin/twomin --restart` to bring the tray back).
 
 ## Settings and reset
 ⚙ in the picker's bottom-right corner, **Settings…** in the tray menu, or Ctrl+, . **Reset all
 data** deletes every task, start and note; you have to type `clear data` first, and a backup
-copy is always saved to `~/.local/share/twomin/backups/twomin-<date>-<time>.db`. To undo a
-reset, quit twomins and copy that file back over `~/.local/share/twomin/twomin.db`.
+copy is always saved to the `backups` folder next to your data (see below), as
+`twomin-<date>-<time>.db`. To undo a reset, quit twomins and copy that file back over
+`twomin.db`. Updates save a `twomin-before-<version>-…` copy the same way.
 
 ## Config and data
-- `~/.config/twomin/config.toml`: `seconds = 120`
-- `~/.local/share/twomin/twomin.db`: SQLite (tasks, sessions = starts, notes)
+| | Linux | macOS |
+|---|---|---|
+| Config (`seconds = 120`) | `~/.config/twomin/config.toml` | `~/Library/Application Support/twomin/config.toml` |
+| Data (SQLite: tasks, sessions = starts, notes) | `~/.local/share/twomin/twomin.db` | `~/Library/Application Support/twomin/twomin.db` |
 - Font: Atkinson Hyperlegible Next, bundled (`twomin/assets/`, SIL Open Font License)
 
 ## Development
     .venv/bin/python tests/test_core.py
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the install, the core tests and a scripted UI
+run with screenshots on Ubuntu, Fedora and macOS (Apple Silicon and Intel) for every push.
+
+**Releasing:** when CI is green on `main`, tag it and write a few lines of release notes
+(they're what "What's new" opens):
+
+    git tag -a v0.3.0 -m "Mac support, one-click updates"
+    git push origin v0.3.0
+    # then GitHub → Releases → Draft a new release → choose the tag → notes → Publish
+
+Release copies only ever see tags, so pushing to `main` never reaches them.
 
 See `CLAUDE.md` for architecture, design principles and the roadmap.
 

@@ -1,5 +1,6 @@
 from twomin.core.timer import Countdown
 import sqlite3
+from pathlib import Path
 
 from twomin.core.store import MIGRATIONS, Store
 from twomin.core.models import DONE, STOPPED
@@ -175,6 +176,106 @@ def test_history():
     assert one["steps"] == ["find box", "print label"] and one["notes"] == ["tape in drawer"]
 
 
+def test_paths():
+    import os
+    from twomin.core import paths
+    saved = {k: os.environ.pop(k, None) for k in ("XDG_DATA_HOME", "XDG_CONFIG_HOME")}
+    try:
+        mac, paths.IS_MAC = paths.IS_MAC, True
+        assert paths.data_dir() == paths.MAC_HOME
+        assert paths.config_file() == paths.MAC_HOME / "config.toml"
+        paths.IS_MAC = False
+        assert str(paths.data_dir()).endswith(".local/share/twomin")
+        assert str(paths.config_file()).endswith(".config/twomin/config.toml")
+        os.environ["XDG_DATA_HOME"] = "/x"
+        paths.IS_MAC = True                       # XDG wins everywhere when set
+        assert str(paths.data_dir()) == "/x/twomin"
+    finally:
+        paths.IS_MAC = mac
+        for k, v in saved.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+
+
+def test_updates():
+    import subprocess, tempfile
+    from pathlib import Path
+    from twomin.core import updates as u
+    assert u.newest(["v0.9.0", "v0.10.0", "v1.0.0-rc1", "junk"]) == "v0.10.0"
+
+    def git(repo, *a):
+        return subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True,
+                              text=True).stdout.strip()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        origin, copy = Path(tmp) / "origin", Path(tmp) / "copy"
+        origin.mkdir()
+        git(origin, "init", "-q", "-b", "main")
+        git(origin, "config", "user.email", "t@t"); git(origin, "config", "user.name", "t")
+
+        def commit(name, text):
+            (origin / name).write_text(text)
+            git(origin, "add", "."); git(origin, "commit", "-qm", name)
+
+        commit("pyproject.toml", "v1"); git(origin, "tag", "v0.1.0")
+        assert u.check(Path(tmp)).state == u.NO_GIT
+        git(tmp, "clone", "-q", str(origin), str(copy))
+        assert u.check(copy).state == u.DEV and u.version(copy) == "0.1.0 (main)"
+        git(copy, "checkout", "-q", "v0.1.0")                     # what install.sh --release does
+        assert u.version(copy) == "0.1.0"
+        assert u.check(copy).state == u.CURRENT
+
+        commit("app.py", "x"); git(origin, "tag", "v0.2.0")
+        commit("app.py", "y")                                      # untagged work isn't offered
+        c = u.check(copy)
+        assert (c.state, c.latest) == (u.NEWER, "v0.2.0")
+        installs = []
+        u.update("v0.2.0", copy, pip=installs.append)
+        assert u.version(copy) == "0.2.0" and installs == []      # pyproject unchanged: no pip
+
+        commit("pyproject.toml", "v2"); git(origin, "tag", "v0.3.0")
+        u.check(copy)
+        u.update("v0.3.0", copy, pip=installs.append)
+        assert u.version(copy) == "0.3.0" and installs == [copy]
+
+        commit("pyproject.toml", "v3"); git(origin, "tag", "v0.4.0")
+        u.check(copy)
+
+        def broken(repo):
+            raise subprocess.CalledProcessError(1, "pip", stderr="no network")
+        try:
+            u.update("v0.4.0", copy, pip=broken)
+            raise AssertionError("should fail")
+        except u.UpdateError as e:
+            assert "no network" in str(e)
+        assert u.version(copy) == "0.3.0"                           # put back where it was
+
+        (copy / "app.py").write_text("edited")
+        try:
+            u.update("v0.4.0", copy, pip=installs.append)
+            raise AssertionError("should refuse")
+        except u.UpdateError as e:
+            assert "by hand" in str(e)
+
+        git(copy, "checkout", "-q", "-f", "main")
+        try:
+            u.update("v0.4.0", copy)
+            raise AssertionError("should refuse a development copy")
+        except u.UpdateError:
+            pass
+
+
+def test_backup_label():
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        s = Store(Path(tmp) / "t.db")
+        s.add_task("keep me")
+        b = s.backup(label="before-v0.2.0")
+        assert b.name.startswith("twomin-before-v0.2.0-")
+        assert sqlite3.connect(b).execute("SELECT title FROM tasks").fetchone() == ("keep me",)
+
+
 if __name__ == "__main__":
     test_countdown(); test_store(); test_recent_steps(); test_close_orphans()
-    test_migrates_old_db(); test_short_list_search_and_let_go(); test_flows_counted(); test_week_totals(); test_step_checks(); test_hide_and_rename_actions(); test_work_and_personal_sides(); test_reset_backs_up_first(); test_done_counted(); test_history(); print("ok")
+    test_migrates_old_db(); test_short_list_search_and_let_go(); test_flows_counted(); test_week_totals(); test_step_checks(); test_hide_and_rename_actions(); test_work_and_personal_sides(); test_reset_backs_up_first(); test_done_counted(); test_history(); test_paths(); test_updates(); test_backup_label(); print("ok")

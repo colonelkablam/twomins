@@ -1,10 +1,21 @@
 #!/usr/bin/env bash
-# Removes menu entry, autostart, icon and (on GNOME) the hotkey. Keeps your data
-# (~/.local/share/twomin) and the system packages.
+# Removes menu entry, autostart, icon and (on GNOME) the hotkey; on macOS the app in
+# ~/Applications and the login item. Keeps your data and the system packages.
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 
 "$DIR/.venv/bin/twomin" --quit 2>/dev/null || true
+
+if [[ "$(uname -s)" == Darwin ]]; then
+  label="io.github.colonelkablam.twomins"
+  launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+  rm -f "$HOME/Library/LaunchAgents/$label.plist"
+  rm -rf "$HOME/Applications/twomins.app"
+  echo "Delete the twomins shortcut in the Shortcuts app, if you made one."
+  echo "Uninstalled. Delete $DIR and ~/Library/Application Support/twomin to remove everything."
+  exit 0
+fi
+
 rm -f "$HOME/.local/share/applications/twomin.desktop" \
       "$HOME/.config/autostart/twomin.desktop" \
       "$HOME/.local/share/icons/hicolor/scalable/apps/twomin.svg"

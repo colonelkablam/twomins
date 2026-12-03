@@ -1,12 +1,12 @@
 """SQLite persistence. One file, no ORM."""
 from __future__ import annotations
 
-import os
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from .models import DONE, STOPPED, Session, Task
+from .paths import data_dir
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tasks (
@@ -65,8 +65,7 @@ _OPEN = """
 
 
 def default_path() -> Path:
-    base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
-    return base / "twomin" / "twomin.db"
+    return data_dir() / "twomin.db"
 
 
 class Store:
@@ -216,19 +215,24 @@ class Store:
         base = Path(self.path).parent if str(self.path) != ":memory:" else Path.cwd()
         return base / "backups"
 
-    def reset(self, backup_dir: Path | None = None) -> Path:
-        """Back up the whole database, then delete every task, start and note.
-
-        Returns the backup file. Schema and migrations stay, so the app carries on as new.
-        """
+    def backup(self, backup_dir: Path | None = None, label: str = "") -> Path:
+        """Copy the whole database to backups/twomin-<label->date-time.db. Returns the file."""
         folder = Path(backup_dir) if backup_dir else self.backup_dir()
         folder.mkdir(parents=True, exist_ok=True)
-        dest = folder / f"twomin-{datetime.now():%Y%m%d-%H%M%S}.db"
+        dest = folder / f"twomin-{label + '-' if label else ''}{datetime.now():%Y%m%d-%H%M%S}.db"
         out = sqlite3.connect(str(dest))
         try:
             self.db.backup(out)
         finally:
             out.close()
+        return dest
+
+    def reset(self, backup_dir: Path | None = None) -> Path:
+        """Back up the whole database, then delete every task, start and note.
+
+        Returns the backup file. Schema and migrations stay, so the app carries on as new.
+        """
+        dest = self.backup(backup_dir)
         self.db.executescript("DELETE FROM notes; DELETE FROM sessions; DELETE FROM tasks;")
         self.db.commit()
         return dest

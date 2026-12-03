@@ -65,31 +65,39 @@ Measure **starts**, not completions.
 ## Stack
 
 - Python 3.11+, **PySide6** (Qt Widgets), SQLite (`sqlite3`), TOML config (`tomllib`)
-- Target: **Fedora, GNOME, Wayland** (should also work on X11/KDE)
-- No other runtime deps. Sound via `pw-play`/`paplay`, notifications via `notify-send`
+- Target: **Fedora, GNOME, Wayland** (should also work on X11/KDE), and **macOS 12+**
+  (Apple Silicon and Intel; CI-checked, first real-Mac tries pending)
+- No other runtime deps. Sound via `pw-play`/`paplay` (`afplay` on macOS), notifications via
+  `notify-send` (`osascript` on macOS)
 
 ## Layout
 
 ```
 twomin/
-├── __main__.py      # CLI (--tray, --quit, --seconds) + single-instance IPC
+├── __main__.py      # CLI (--tray, --quit, --restart, --update, --version, --seconds) + single-instance IPC
 ├── app.py           # Controller: wires store, popup, mini timer, tray
 ├── notify.py        # chime + desktop notification (fire and forget)
+├── macos.py         # ctypes → Objective-C: hide the Dock icon, activate(). No-ops elsewhere
 ├── core/            # NO Qt imports — keep it testable
 │   ├── timer.py     # Countdown (monotonic clock, injectable for tests)
 │   ├── models.py    # Task, Session, outcome constants
 │   ├── steps.py     # is_vague() / split_step(): hints on a step as it's typed
+│   ├── paths.py     # data_dir() / config_file(): XDG on Linux, ~/Library/Application Support on macOS
+│   ├── updates.py   # version from git tags; check() / update() for release copies
 │   └── store.py     # SQLite + MIGRATIONS (PRAGMA user_version); short list, search, let_go
 ├── ui/
 │   ├── popup.py     # PickPage → ShrinkPage; emits start(task_id, title, steps)
 │   ├── mini.py      # on-top timer: RUN (countdown / focus count-up) → FINISH → UNDO
 │   ├── switch.py    # Switch: a QCheckBox painted as a sliding on/off pill
-│   ├── settings.py  # Settings window: reset all data (typed "clear data", backup first)
+│   ├── settings.py  # Settings window: version + update; reset all data (typed "clear data", backup first)
+│   ├── shortcut.py  # ctrl("H"): the Control key on both Linux and macOS (Qt's Ctrl is ⌘ on a Mac)
 │   ├── history.py   # History window: every started task + search; read-only
 │   └── style.py     # tokens, type scale, font loading, QSS (the one place for the look)
 └── assets/          # icon.svg, chime.wav
 tests/test_core.py   # core tests (plain asserts; pytest-compatible)
-install.sh / uninstall.sh
+scripts/smoke_ui.py  # scripted UI run + screenshots (CI on Linux and macOS)
+.github/workflows/ci.yml   # Ubuntu, Fedora, macOS arm64 + Intel on every push
+install.sh / uninstall.sh  # Linux and macOS
 ```
 
 Rules: `core/` never imports Qt. UI screens talk via signals and don't know about the store
@@ -143,6 +151,21 @@ beyond what's passed in. Styling only in `ui/style.py`.
   it). `_check_sleep()` unticks it after the laptop was asleep > 4 h (a wall-clock jump between
   60 s ticks); inactivity alone doesn't. The picker and search show only the current side; "See
   all" (Alt+A) shows both for that popup only. Weekly totals stay combined.
+- **macOS:** same code, small seams. `macos.hide_dock_icon()` after QApplication (menu-bar app;
+  without it every popup shows a "Python" Dock icon); `macos.activate()` in `Popup.present()` /
+  `bring_forward()` / History / Settings. The instance shows the picker when the app is reopened
+  with nothing on screen (`_mac_reopen`: Spotlight, the Shortcuts "Open App" hotkey). Installer:
+  `~/Applications/twomins.app` (a shell wrapper that `exec`s the venv's `twomin`, LSUIElement),
+  a LaunchAgent for login, Python via **uv** when the Mac's is < 3.11 (`--seed` so pip exists for
+  updates). macOS has no hotkey API we can set from a script: the README walks through Shortcuts.
+  The installer must run under **/bin/bash 3.2** (CI runs it that way).
+- **Versions and updates** (`core/updates.py`): a release is a tag `vX.Y.Z` on main. A *release
+  copy* (`install.sh --release`) sits on a tag (detached HEAD); Settings → Check for updates (only
+  on click: no background checks, never a prompt) fetches tags and offers the newest; Update backs
+  up the DB (`Store.backup(label=…)`), checks out the tag, re-runs pip only if `pyproject.toml`
+  changed, puts things back if anything fails, then `twomin --restart` (stops the instance over
+  IPC, waits until it's gone, starts a detached `--tray` instance). A *development copy* (on a branch) is never moved.
+  `twomin --version` / `--update` do the same from a terminal.
 - **Schema changes:** append to `MIGRATIONS` in `store.py` (never edit a shipped entry). `_migrate()`
   runs them under `BEGIN IMMEDIATE`, because the hotkey process and the instance can open the DB at once.
 
@@ -159,7 +182,7 @@ One scheme across the app. Keep new keys inside it.
 | ⇧Del | hide the highlighted thing: "let go" a task, hide an earlier action. Nothing is deleted. Like Shift+Del removing a browser suggestion; only while an action is unedited |
 | Alt+H / Alt+S | step tools: half it / split two actions |
 | Alt+W / Alt+A | work switch for what's in front of you: "At work" in the picker, the task's Personal/Work chip on the actions screen / see all (this popup only) |
-| Ctrl+R | pick a task for me |
+| Ctrl+R | pick a task for me. Every Ctrl shortcut is built with `ui/shortcut.ctrl()`: the Control key on macOS too, never ⌘ (⌘H hides apps). ⌘, is an extra alias for Settings on a Mac |
 | Ctrl+, | settings (also the ⚙ in the picker's corner and the tray menu) |
 | Ctrl+H | history (also "History" next to the ⚙, and the tray menu) |
 | ⇧D / ⇧S | whole task done / stop (⇧S is an alias for Esc). Not Ctrl+D/Ctrl+S: those mean close and save elsewhere and get pressed by reflex |
@@ -186,8 +209,12 @@ TWOMIN_KEY='<Super><Shift>t' ./install.sh      # different hotkey
 .venv/bin/python -m pytest tests/test_core.py::test_store   # single test (pip install pytest first)
 QT_QPA_PLATFORM=offscreen .venv/bin/twomin     # headless smoke run
 .venv/bin/twomin --quit                        # stop running instance
+.venv/bin/twomin --restart                     # replace the running instance (picks up new code)
+.venv/bin/twomin --version                     # 0.3.0 on a release; 0.3.0+4 (main) on a dev copy
+QT_QPA_PLATFORM=offscreen .venv/bin/python scripts/smoke_ui.py OUT   # UI run + screenshots
 ./uninstall.sh                                 # keeps data
 ./install.sh --no-desktop                      # packages + venv only (no menu/hotkey/tray)
+./install.sh --release                         # for users: newest vX.Y.Z tag, then one-click updates
 scripts/test-distros.sh [image…]               # clean-container install + tests + X11 launch (default: ubuntu:24.04 fedora:44)
 ```
 
@@ -221,8 +248,7 @@ clone of the same GitHub repo.
    says "commit and push".** One commit per round, a descriptive message, then `git push`.
 4. **Nick updates and tries it** on the real desktop:
    ```bash
-   cd ~/Projects/twomins && git pull
-   .venv/bin/twomin --quit; setsid -f .venv/bin/twomin --tray >/dev/null 2>&1
+   cd ~/Projects/twomins && git pull && .venv/bin/twomin --restart
    ```
    `./install.sh` again only when the installer changed (menu name, hotkey, packages).
 5. **Debugging his desktop:** ask for command output rather than guessing:
@@ -244,6 +270,9 @@ Work in this order. Each item should be usable before starting the next.
   `tasks.nudge` column is left unused (shipped migrations are never edited).
 - **v2.2 (done):** At work / personal: one switch (instance-held, resets on restart or a long
   sleep), per-task Personal/Work chip, see all for one popup. Personal is the default.
+- **v2.3 (in progress): macOS + releases.** Mac seams, installer, CI on macOS, tags + one-click
+  update for release copies. Needs a first try on a real Mac (hotkey via Shortcuts, focus,
+  always-on-top, Dock icon hidden, notifications) before tagging v0.3.0.
 - **Next:** v3 cues.
 - **v3: cues.** If-then plans in the user's own words ("If I sit down after lunch → start
   [task]"), triggered by events the computer can see (login, unlock, first wake of the day)
@@ -262,5 +291,8 @@ Work in this order. Each item should be usable before starting the next.
 ## Known gaps
 
 - Tray icon needs the AppIndicator extension (installer adds it; log out once after first install).
+- macOS: focus when launched from a Shortcuts hotkey, and whether Option+H types "˙" as well as
+  halving, can only be checked on a real Mac (CI's synthetic keys skip the input method).
+  Unsigned: fine for a git install; a downloadable .app would need Apple notarisation.
 - Headless tests (`QT_QPA_PLATFORM=offscreen`) can't reproduce IBus/focus/stacking behaviour.
   Check UI changes on the real desktop, and `coredumpctl list --since today | grep python` for crashes.

@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QLineEdit, QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
+from .. import macos
 from ..core.models import DONE, EARLY, STOPPED
 from ..core.timer import Countdown
 from .style import FLOW_QSS, keys
@@ -175,6 +176,7 @@ class MiniTimer(QWidget):
 
     def bring_forward(self) -> None:
         """Raise and take keyboard focus: only when the person asked (start, hotkey)."""
+        macos.activate()
         self.raise_()
         self.activateWindow()
 

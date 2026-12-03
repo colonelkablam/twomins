@@ -12,12 +12,15 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
+import time
 import tomllib
-from pathlib import Path
+
+from .core.paths import config_file
 
 SERVER = f"twomin-{os.getuid()}"
-CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "twomin" / "config.toml"
+CONFIG = config_file()
 
 
 def _prefer_xwayland() -> None:
@@ -94,13 +97,21 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tray", action="store_true", help="start hidden (use at login)")
     ap.add_argument("--quit", action="store_true", help="stop the running instance")
     ap.add_argument("--seconds", type=int, help="timer length (default 120)")
+    ap.add_argument("--version", action="store_true", help="print the version")
+    ap.add_argument("--update", action="store_true", help="update a release copy to the newest release")
+    ap.add_argument("--restart", action="store_true", help="replace the running instance (after an update)")
     args = ap.parse_args(argv)
+
+    if args.version:
+        from .core.updates import version
+        print(f"twomins {version()}")
+        return 0
 
     _prefer_xwayland()
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
 
-    from . import notify
+    from . import macos, notify
     from .app import Controller
     from .core.store import Store
     from .ui.style import QSS, load_fonts
@@ -110,6 +121,7 @@ def main(argv: list[str] | None = None) -> int:
     app.setDesktopFileName("twomin")
     app.setQuitOnLastWindowClosed(False)
     app.setWindowIcon(QIcon(str(notify.ICON)))
+    macos.hide_dock_icon()                        # menu-bar app on a Mac
     load_fonts()
     app.setStyleSheet(QSS)
     seconds = args.seconds or int(_load_config().get("seconds", 120))
@@ -119,6 +131,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.quit:
         if status is not None:
             _request({"cmd": "quit"})
+        return 0
+
+    if args.update:
+        return _update_cli(status is not None)
+
+    if args.restart:                     # stop the instance, start a fresh one in the background
+        if status is not None and not _stop_instance():
+            print("twomins is still running (a timer?). Try again when it's done.", file=sys.stderr)
+            return 1
+        subprocess.Popen([sys.executable, "-m", "twomin", "--tray"], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return 0
 
     if status is not None:                       # an instance is already running
@@ -149,6 +172,42 @@ def main(argv: list[str] | None = None) -> int:
     if not args.tray:
         ctrl.show_popup()
     return app.exec()
+
+
+def _stop_instance(wait: float = 5.0) -> bool:
+    _request({"cmd": "quit"})
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        if _request({"cmd": "status"}) is None:
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def _update_cli(running: bool) -> int:
+    from .core import updates
+    from .core.store import Store
+    c = updates.check()
+    if c.state != updates.NEWER:
+        print({updates.CURRENT: f"twomins {c.current} is the newest version.",
+               updates.DEV: f"twomins {c.current} is a development copy: update it with git pull.",
+               updates.NO_GIT: "This copy wasn't installed with git, so it can't update itself.",
+               updates.OFFLINE: "Couldn't reach GitHub. Try again later."}[c.state])
+        return 0 if c.state in (updates.CURRENT, updates.DEV) else 1
+    if running and _request({"cmd": "status"}).get("busy"):
+        print("A timer is running. Update when it's done.", file=sys.stderr)
+        return 1
+    backup = Store().backup(label=f"before-{c.latest}")
+    print(f"Updating {c.current} → {c.latest[1:]} (data backed up to {backup})")
+    try:
+        updates.update(c.latest)
+    except updates.UpdateError as e:
+        print(f"Couldn't update ({e}). Nothing was changed.", file=sys.stderr)
+        return 1
+    print(f"Updated. What's new: {updates.release_url(c.latest)}")
+    if running:
+        updates.spawn_restart()
+    return 0
 
 
 if __name__ == "__main__":

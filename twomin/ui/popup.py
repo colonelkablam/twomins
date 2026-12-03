@@ -14,9 +14,11 @@ from PySide6.QtWidgets import (
     QStackedWidget, QVBoxLayout, QWidget,
 )
 
+from .. import macos
 from ..core.models import Task
 from ..core.steps import is_vague, split_step
 from ..core.store import Store
+from .shortcut import IS_MAC, ctrl
 from .style import ACCENT, FLOW, GEAR_SVG, LEAF, keys
 from .switch import Switch
 
@@ -94,7 +96,7 @@ class PickPage(QWidget):
         self.empty.setTextFormat(Qt.RichText)
         self.empty.setAlignment(Qt.AlignCenter)
         self.status = _label("", "meta")
-        footer = _label(keys(("⏎", "choose"), ("↓↑", "list"), ("Ctrl+R", "pick for me"),
+        footer = _label(keys(("⏎", "choose"), ("Ctrl+R", "pick for me"), ("Ctrl+H", "history"),
                              ("Esc", "close")), "keys")
         footer.setTextFormat(Qt.RichText)
         gear = QPushButton(objectName="gear")
@@ -133,9 +135,11 @@ class PickPage(QWidget):
         self.edit.textChanged.connect(self._filter)
         self.edit.returnPressed.connect(self._enter_from_edit)
         self.list.itemActivated.connect(lambda it: self._choose(it.data(Qt.UserRole)))
-        QShortcut(QKeySequence("Ctrl+R"), self, activated=self._random)
-        QShortcut(QKeySequence("Ctrl+,"), self, activated=self._open_settings)
-        QShortcut(QKeySequence("Ctrl+H"), self, activated=self._open_history)
+        QShortcut(ctrl("R"), self, activated=self._random)
+        QShortcut(ctrl(","), self, activated=self._open_settings)
+        QShortcut(ctrl("H"), self, activated=self._open_history)
+        if IS_MAC:                                 # ⌘, is every Mac app's settings key
+            QShortcut(QKeySequence("Ctrl+,"), self, activated=self._open_settings)
         # Scoped to this page: the actions screen has its own Alt+W (the task's Work chip).
         QShortcut(QKeySequence("Alt+W"), self, activated=self.work_box.toggle,
                   context=Qt.WidgetWithChildrenShortcut)
@@ -675,6 +679,7 @@ class Popup(QWidget):
 
     def present(self) -> None:
         self.show()
+        macos.activate()
         self.raise_()
         self.activateWindow()
         self.pick.focus()

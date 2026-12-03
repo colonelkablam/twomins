@@ -1,0 +1,112 @@
+# Install, tests and a scripted UI run (with screenshots) on every push.
+# macOS runs twice (Apple Silicon and Intel) the way a new user would install it: /bin/bash 3.2
+# and Python fetched by uv. Screenshots are under each run's "Artifacts".
+# CI can't check the global hotkey, focus taken from another app, IBus, or how it feels.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu 24.04
+            container: ""
+          - name: Fedora 44
+            container: fedora:44
+    steps:
+      - name: Tools for the container
+        if: matrix.container != ''
+        run: dnf install -y -q git
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0                       # tags, for the version
+      - name: Trust the checkout (containers run as root)
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Install (no desktop)
+        run: ./install.sh --no-desktop
+      - name: Version
+        run: .venv/bin/twomin --version
+      - name: Core tests
+        run: .venv/bin/python tests/test_core.py
+      - name: UI run
+        run: QT_QPA_PLATFORM=offscreen .venv/bin/python scripts/smoke_ui.py screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ matrix.name }}
+          path: screenshots
+          if-no-files-found: ignore
+
+  macos:
+    name: macOS (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Apple Silicon
+            runner: macos-15
+          - name: Intel
+            runner: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install like a new Mac (bash 3.2, Python via uv)
+        run: TWOMIN_USE_UV=1 /bin/bash ./install.sh --no-desktop
+      - name: Version
+        run: .venv/bin/twomin --version
+      - name: Core tests
+        run: .venv/bin/python tests/test_core.py
+      - name: UI run (real Cocoa windows)
+        run: .venv/bin/python scripts/smoke_ui.py screenshots
+      - name: Desktop install (app, login item, instance)
+        run: |
+          /bin/bash ./install.sh
+          test -x ~/Applications/twomins.app/Contents/MacOS/twomins
+          plutil -lint ~/Applications/twomins.app/Contents/Info.plist
+          plutil -lint ~/Library/LaunchAgents/io.github.colonelkablam.twomins.plist
+          ls -l ~/Applications/twomins.app/Contents/Resources/
+          for i in $(seq 20); do pgrep -f "twomin --tray" && break; sleep 1; done
+          pgrep -f "twomin --tray"
+      - name: Open the app as Spotlight would; screenshot the real screen
+        run: |
+          open -n ~/Applications/twomins.app
+          sleep 6
+          screencapture -x screenshots/7-opened-from-spotlight.png || echo "no screen capture allowed"
+          pgrep -fl twomin
+      - name: Restart hand-over (what an update does)
+        run: |
+          before="$(pgrep -f "twomin --tray")"
+          .venv/bin/twomin --restart
+          sleep 6
+          after="$(pgrep -f "twomin --tray")"
+          echo "instance before: $before  after: $after"
+          test -n "$after" && test "$before" != "$after"
+          .venv/bin/twomin --quit
+          sleep 2
+          ! pgrep -f "twomin --tray"
+      - name: Uninstall
+        run: |
+          pkill -f "venv/bin/twomin" || true
+          /bin/bash ./uninstall.sh
+          test ! -e ~/Applications/twomins.app
+          test ! -e ~/Library/LaunchAgents/io.github.colonelkablam.twomins.plist
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-macos-${{ matrix.name }}
+          path: screenshots
+          if-no-files-found: ignore
