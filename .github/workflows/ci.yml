@@ -42,6 +42,8 @@ jobs:
         run: .venv/bin/python tests/test_core.py
       - name: UI run
         run: QT_QPA_PLATFORM=offscreen .venv/bin/python scripts/smoke_ui.py screenshots
+      - name: One instance, even when four start at once
+        run: QT_QPA_PLATFORM=offscreen scripts/race_check.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -72,6 +74,8 @@ jobs:
         run: .venv/bin/python tests/test_core.py
       - name: UI run (real Cocoa windows)
         run: .venv/bin/python scripts/smoke_ui.py screenshots
+      - name: One instance, even when four start at once
+        run: scripts/race_check.sh
       - name: Desktop install (app, login item, instance)
         run: |
           /bin/bash ./install.sh
@@ -80,12 +84,14 @@ jobs:
           plutil -lint ~/Library/LaunchAgents/io.github.colonelkablam.twomins.plist
           ls -l ~/Applications/twomins.app/Contents/Resources/
           for i in $(seq 20); do pgrep -f "twomin --tray" && break; sleep 1; done
-          pgrep -f "twomin --tray"
+          sleep 5
+          pgrep -fl "twomin --tray"
+          test "$(pgrep -f "twomin --tray" | wc -l | tr -d ' ')" = 1     # one menu-bar icon
       - name: Open the app as Spotlight would; screenshot the real screen
         run: |
           open -n ~/Applications/twomins.app
           sleep 6
-          screencapture -x screenshots/7-opened-from-spotlight.png || echo "no screen capture allowed"
+          screencapture -x screenshots/8-opened-from-spotlight.png || echo "no screen capture allowed"
           pgrep -fl twomin
       - name: Restart hand-over (what an update does)
         run: |

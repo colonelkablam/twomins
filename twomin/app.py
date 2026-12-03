@@ -134,6 +134,14 @@ class Controller(QObject):
         self._history.raise_()
         self._history.activateWindow()
 
+    def show_about(self) -> None:
+        from .ui.about import About
+        self._about = About()
+        self._about.show()
+        macos.activate()
+        self._about.raise_()
+        self._about.activateWindow()
+
     def show_settings(self) -> None:
         from .ui.settings import Settings
         if self.busy:                      # never reset under a running timer
@@ -159,11 +167,13 @@ class Controller(QObject):
         quit_ = QAction("Quit", menu, triggered=self.app.quit)
         settings = QAction("Settings…", menu, triggered=self.show_settings)
         history = QAction("History…", menu, triggered=self.show_history)
+        about = QAction("How to use & about…", menu, triggered=self.show_about)
         menu.addAction(go)
         menu.addAction(self._work_action)
         menu.addSeparator()
         menu.addAction(self._stats)
         menu.addSeparator()
+        menu.addAction(about)
         menu.addAction(history)
         menu.addAction(settings)
         menu.addAction(quit_)

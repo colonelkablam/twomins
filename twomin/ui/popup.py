@@ -86,7 +86,7 @@ class PickPage(QWidget):
         self.all_box = _toggle("See all", "Alt+A", False, self._set_all)
         self.side = _label("", "section")
 
-        self.edit = QLineEdit(placeholderText="Type it messy. The whole blurry pile is fine.",
+        self.edit = QLineEdit(placeholderText="Write it how it sounds in your head. Messy is fine.",
                               objectName="ask")
         self.list = QListWidget()
         self.list.setFocusPolicy(Qt.StrongFocus)

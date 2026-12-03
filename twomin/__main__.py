@@ -17,7 +17,7 @@ import sys
 import time
 import tomllib
 
-from .core.paths import config_file
+from .core.paths import config_file, data_dir
 
 SERVER = f"twomin-{os.getuid()}"
 CONFIG = config_file()
@@ -144,6 +144,13 @@ def main(argv: list[str] | None = None) -> int:
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return 0
 
+    lock = None                                  # held for the life of the instance
+    if status is None:
+        status, lock = _elect()
+        if status is None and lock is None:
+            print("Another twomins is starting up. Try again in a moment.", file=sys.stderr)
+            return 1
+
     if status is not None:                       # an instance is already running
         if args.tray:
             return 0
@@ -162,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
             app.quit()
 
         ctrl.show_popup(on_start=hand_off)
-        return app.exec()
+        return _run(app)
 
     # No instance: become it.
     store = Store()
@@ -171,7 +178,48 @@ def main(argv: list[str] | None = None) -> int:
     server = _serve(ctrl, app)  # noqa: F841 (keep a reference)
     if not args.tray:
         ctrl.show_popup()
-    return app.exec()
+    return _run(app)
+
+
+def _run(app) -> int:
+    code = app.exec()
+    _tidy_exit(app)
+    return code
+
+
+def _tidy_exit(app) -> None:
+    """Delete our windows while Qt is still up. Left to Python's shutdown, a window held by
+    the controller (History or About opened twice, then Quit) is freed after QApplication and
+    the process segfaults on the way out."""
+    from PySide6.QtCore import QCoreApplication, QEvent
+    for w in app.topLevelWidgets():
+        w.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+
+
+def _elect(wait: float = 5.0):
+    """Decide who becomes the instance: whoever holds the lock file.
+
+    Asking "is anyone there?" isn't enough: two processes starting together (login item +
+    hotkey, or + the installer) both hear nothing and both took over. Returns (status, None)
+    if another process is or becomes the instance, (None, lock) if we are it.
+    """
+    import fcntl
+    path = data_dir() / "instance.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    f = open(path, "w")
+    end = time.monotonic() + wait
+    while True:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return None, f
+        except OSError:
+            pass
+        status = _request({"cmd": "status"})
+        if status is not None or time.monotonic() > end:
+            f.close()
+            return status, None
+        time.sleep(0.1)
 
 
 def _stop_instance(wait: float = 5.0) -> bool:

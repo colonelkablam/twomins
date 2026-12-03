@@ -124,6 +124,13 @@ check(wait_for(lambda: mini.stack.currentIndex() != 0, 6000), "timer beeps into 
 shot(mini, "6-after-beep")
 mini.close()
 
+from twomin.ui.about import About                               # noqa: E402
+about = About()
+about.show()
+check(QTest.qWaitForWindowExposed(about), "about shows")
+shot(about, "7-about")
+about.close()
+
 notify.chime()
 notify.desktop("twomins smoke test", "If you can see this, notifications work.")
 QTest.qWait(500)

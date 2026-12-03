@@ -2,7 +2,8 @@
 
 A small desktop app for the two-minute start: pick the task you're avoiding, shrink it to the
 smallest physical action, run two minutes, and stop guilt-free, or keep going into flow.
-Based on the video transcript in `docs/two-minute-start-transcript.txt`.
+Based on [The Two-Minute Start: How I Get Past ADHD Task Paralysis](https://youtu.be/5kxJjsetvho)
+by Dr. Brandon Stewart (transcript in `docs/two-minute-start-transcript.txt`).
 
 It is a starting tool, not a to-do list. It counts starts, not completions.
 
@@ -42,6 +43,10 @@ It is a starting tool, not a to-do list. It counts starts, not completions.
 
 Tasks leave the list when they're done, when they fade (untouched for two weeks), or when you
 let them go (⇧Del in the list). History is kept either way.
+
+## The tray / menu-bar icon
+Click the small "2" icon: start twomins, the At work switch, this week's count, **How to use &
+about…** (the four steps in brief, credits, licence), History, Settings and Quit.
 
 ## History
 **History** next to the ⚙ in the picker, Ctrl+H, or **History…** in the tray menu. Every task

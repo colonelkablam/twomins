@@ -14,13 +14,15 @@ in `~/ClaudeProjects/twomins`. Owner: Nick (British English, concise, copy-paste
 ## Source material
 
 `docs/two-minute-start-transcript.txt` is the transcript of the video this app is based on
+("The Two-Minute Start: How I Get Past ADHD Task Paralysis", Dr. Brandon Stewart,
+https://youtu.be/5kxJjsetvho; credited in the About window and README)
 (lines are `M:SS | text`, grouped by chapter). Read it before changing UX copy or flow.
 Key ideas the app must keep:
 
 | Idea from the video | How the app implements it |
 |---|---|
 | Starting is costly because of **load** (whole task in your head), **distant reward**, and **relief from avoiding** | Every design choice should lower one of these three costs |
-| Write the task down; it's a "blurry pile" | Picker accepts a messy free-text task |
+| Write the task down; it's a "blurry pile" | Picker accepts a messy free-text task ("Write it how it sounds in your head. Messy is fine.") |
 | Ask: "What's the smallest next physical action?" | Shrink screen; hint: "If it feels too small to count, you got it right." |
 | If the step takes under 2 min, line up 1–2 more | Two optional extra step fields |
 | Real permission to stop when the timer ends | Stopping is **always** a success. No streaks, no failure states, no guilt copy |
@@ -92,6 +94,7 @@ twomin/
 │   ├── settings.py  # Settings window: version + update; reset all data (typed "clear data", backup first)
 │   ├── shortcut.py  # ctrl("H"): the Control key on both Linux and macOS (Qt's Ctrl is ⌘ on a Mac)
 │   ├── history.py   # History window: every started task + search; read-only
+│   ├── about.py     # How to use & about (tray menu only): four steps, credits, MIT/no-liability
 │   └── style.py     # tokens, type scale, font loading, QSS (the one place for the look)
 └── assets/          # icon.svg, chime.wav
 tests/test_core.py   # core tests (plain asserts; pytest-compatible)
@@ -105,7 +108,9 @@ beyond what's passed in. Styling only in `ui/style.py`.
 
 ## Architecture notes
 
-- **Single instance** via `QLocalServer` named `twomin-<uid>`. JSON-line commands:
+- **Single instance** via `QLocalServer` named `twomin-<uid>`; who *becomes* the instance is decided
+  by `flock` on `<data_dir>/instance.lock` (`_elect()`), because two processes starting at once (login
+  item + hotkey) both found no server and both took over (seen on CI's Intel Mac; `scripts/race_check.sh`). JSON-line commands:
   `status`, `raise`, `start`, `show`, `quit`.
 - The first process becomes the **instance** (it owns the tray and any running timer).
   The hotkey launches a **new process**, which shows the popup itself (new processes get
