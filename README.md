@@ -197,14 +197,17 @@ Quick test without waiting two minutes: `.venv/bin/twomin --quit; .venv/bin/twom
 GitHub Actions (`.github/workflows/ci.yml`) runs the install, the core tests and a scripted UI
 run with screenshots on Ubuntu, Fedora and macOS (Apple Silicon and Intel) for every push.
 
-**Releasing:** when CI is green on `main`, tag it and write a few lines of release notes
-(they're what "What's new" opens):
+**Releasing:** when CI is green on `main`, tag the tip of `main` and write a few lines of
+release notes (they're what "What's new" opens):
 
-    git tag -a v0.3.0 -m "Mac support, one-click updates"
-    git push origin v0.3.0
+    git checkout main && git pull
+    git tag -a v0.4.1 -m "One line on what changed"
+    git push origin v0.4.1
     # then GitHub → Releases → Draft a new release → choose the tag → notes → Publish
 
-Release copies only ever see tags, so pushing to `main` never reaches them.
+Release copies only ever see tags, so pushing to `main` never reaches them. A new tag needs a
+new commit: two tags on one commit count as the same version. Fixes bump the last number
+(0.4.**1**), features the middle one (0.**5**.0).
 
 See `CLAUDE.md` for architecture, design principles and the roadmap.
 
