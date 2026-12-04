@@ -288,6 +288,32 @@ class Store:
                                 p.stat().st_size, starts, version > len(MIGRATIONS)))
         return sorted(found, key=lambda b: (b.when, b.path.name), reverse=True)
 
+    WEEKLY = "weekly"
+
+    def auto_backup(self, now: datetime | None = None, every_days: int = 7,
+                    keep: int = 4) -> Path | None:
+        """Save a "weekly" copy if the newest backup of any kind is older than `every_days`,
+        then keep only the newest `keep` weekly ones. Other backups are never pruned. Cheap
+        enough to call every minute: it reads file names, not files. Returns the new copy."""
+        if str(self.path) == ":memory:":
+            return None
+        now = now or datetime.now()
+        folder = self.backup_dir()
+        dated = []
+        for p in folder.glob("twomin-*.db") if folder.is_dir() else ():
+            m = _BACKUP_NAME.fullmatch(p.name)
+            if m:
+                dated.append((datetime.strptime(m["when"], "%Y%m%d-%H%M%S"), m["label"] or "", p))
+        made = None
+        if not dated or now - max(d for d, _, _ in dated) > timedelta(days=every_days):
+            if self.db.execute("SELECT EXISTS(SELECT 1 FROM tasks)").fetchone()[0]:  # not empty
+                made = self.backup(label=self.WEEKLY)
+                dated.append((now, self.WEEKLY, made))
+        weekly = sorted((d for d in dated if d[1] == self.WEEKLY), key=lambda d: d[0], reverse=True)
+        for _, _, p in weekly[keep:]:
+            p.unlink(missing_ok=True)
+        return made
+
     def sizes(self) -> tuple[int, int]:
         """(bytes in the database, bytes in all its backups)."""
         db = Path(self.path).stat().st_size if str(self.path) != ":memory:" else 0

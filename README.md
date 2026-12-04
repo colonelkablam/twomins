@@ -173,8 +173,10 @@ Quick test without waiting two minutes: `.venv/bin/twomin --quit; .venv/bin/twom
 
 - **Where things are:** your data (with its size and the backups' size), the settings file and
   the app folder, each with an **Open** button.
-- **Backups:** a copy of your data is saved before every update, reset and restore, in the
-  `backups` folder next to your data (see below). Settings lists the newest five; **Restore**
+- **Backups:** **Back up now** saves a copy whenever you like. One is also saved every week
+  (the last four weekly ones are kept; nothing else is ever pruned) and before every update,
+  reset and restore, in the `backups` folder next to your data (see below).
+  Settings lists the newest five; **Restore**
   (click twice) puts one back. What you had is saved first, so a restore can be undone too. A
   copy made by a newer twomins can't be restored into an older one.
 - **Reset all data** deletes every task, start and note; you have to type `clear data` first,

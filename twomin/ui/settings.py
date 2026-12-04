@@ -68,6 +68,10 @@ def _when(b: Backup) -> str:
 
 
 def _what(label: str) -> str:
+    if label == "by-hand":
+        return "Saved by hand"
+    if label == "weekly":
+        return "Weekly"
     if label == "before-restore":
         return "Before a restore"
     if label == "before-reset":
@@ -165,9 +169,12 @@ class Settings(QDialog):
         head = QHBoxLayout()
         head.addWidget(_lab("Backups", "prompt"), 1)
         head.addWidget(_open_btn(store.backup_dir()))
+        self.backup_btn = QPushButton("Back up now")
+        head.addWidget(self.backup_btn)
         lay.addLayout(head)
         lay.addWidget(_lab(
-            "A copy is saved before every update, reset and restore. Restoring one saves what "
+            "A copy is saved every week (the last four are kept), and before every update, reset "
+            "and restore. Restoring one saves what "
             "you have now first, so you can always go back.", "meta"))
         self.backup_box = QVBoxLayout()
         self.backup_box.setSpacing(2)
@@ -232,6 +239,7 @@ class Settings(QDialog):
         self.un_confirm.textChanged.connect(lambda _: self._uninstall_mode())
         self.un_btn.clicked.connect(lambda: QTimer.singleShot(0, self._uninstall))
         self._removed.connect(self._show_removed)
+        self.backup_btn.clicked.connect(self._backup_now)
         self._fill_backups()
         self.setFixedWidth(480)
         QTimer.singleShot(0, self.adjustSize)
@@ -275,6 +283,11 @@ class Settings(QDialog):
         if len(found) > SHOWN_BACKUPS:
             more = len(found) - SHOWN_BACKUPS
             self.backup_box.addWidget(_lab(f"{more} older in the folder (Open).", "meta"))
+
+    def _backup_now(self) -> None:
+        self.store.backup(label="by-hand")
+        self._note(self.restore_note, "Backup saved: it's at the top of the list.")
+        QTimer.singleShot(0, self._fill_backups)
 
     def _restore(self, b: Backup, btn: QPushButton) -> None:
         if self._armed is not btn:                       # first click: ask, in place

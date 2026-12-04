@@ -1,6 +1,7 @@
 """Wires store + popup + mini timer + tray. The 'instance' process owns timers."""
 from __future__ import annotations
 
+import sys
 import time
 
 from PySide6.QtCore import QObject, Qt, QTimer
@@ -36,8 +37,9 @@ class Controller(QObject):
             app.applicationStateChanged.connect(self._mac_reopen)
         if tray or resident:                       # the instance watches for a long sleep
             self._last_tick = time.time()
-            self._sleep_watch = QTimer(self, interval=60_000, timeout=self._check_sleep)
+            self._sleep_watch = QTimer(self, interval=60_000, timeout=self._tick)
             self._sleep_watch.start()
+            QTimer.singleShot(5_000, self._weekly_backup)   # soon after login, not during it
 
     # ---- at work / personal
     SLEEP_RESET = 4 * 3600   # asleep longer than this → back to personal
@@ -48,6 +50,17 @@ class Controller(QObject):
             self._work_action.setChecked(self.at_work)
         if self.sync_work:
             self.sync_work(self.at_work)
+
+    def _tick(self) -> None:
+        self._check_sleep()
+        self._weekly_backup()
+
+    def _weekly_backup(self) -> None:
+        """A copy a week, kept four deep (Store.auto_backup). Silent: never a prompt."""
+        try:
+            self.store.auto_backup()
+        except Exception as e:                     # a full disk mustn't break the app
+            print(f"twomin: weekly backup failed: {e}", file=sys.stderr)
 
     def _check_sleep(self, now: float | None = None) -> None:
         # Timers don't fire while the laptop sleeps, so a big jump in wall-clock time between

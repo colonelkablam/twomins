@@ -346,6 +346,33 @@ def test_uninstall_keeps_or_deletes_data():
                 os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
 
 
+def test_weekly_backups():
+    import tempfile
+    from datetime import datetime, timedelta
+    with tempfile.TemporaryDirectory() as tmp:
+        s = Store(Path(tmp) / "twomin.db")
+        assert s.auto_backup() is None                      # nothing to keep yet
+        s.add_task("x")
+        assert s.auto_backup() is not None                  # first one: no backups at all
+        assert s.auto_backup() is None                      # not again for a week
+        folder = s.backup_dir()
+        for p in folder.glob("*.db"):
+            p.unlink()
+        start = datetime(2026, 1, 1, 9, 0)
+        for week in range(7):                               # seven weeks of copies
+            day = start + timedelta(days=7 * week)
+            (folder / f"twomin-weekly-{day:%Y%m%d-%H%M%S}.db").write_bytes(b"")
+        (folder / f"twomin-before-v0.3.0-{start:%Y%m%d-%H%M%S}.db").write_bytes(b"")
+        later = start + timedelta(days=7 * 6 + 8)
+        made = s.auto_backup(now=later)
+        weekly = sorted(p.name for p in folder.glob("twomin-weekly-*.db"))
+        assert made is not None and len(weekly) == 4        # pruned to the newest four
+        assert "twomin-weekly-20260212-090000.db" in weekly  # week 6 kept
+        assert (folder / f"twomin-before-v0.3.0-{start:%Y%m%d-%H%M%S}.db").exists()  # never pruned
+        s.backup(label="by-hand")                           # any recent copy counts
+        assert s.auto_backup(now=datetime.now() + timedelta(days=3)) is None
+
+
 if __name__ == "__main__":
     test_countdown(); test_store(); test_recent_steps(); test_close_orphans()
-    test_migrates_old_db(); test_short_list_search_and_let_go(); test_flows_counted(); test_week_totals(); test_step_checks(); test_hide_and_rename_actions(); test_work_and_personal_sides(); test_reset_backs_up_first(); test_done_counted(); test_history(); test_paths(); test_updates(); test_backup_label(); test_backups_listed_and_restored(); test_uninstall_keeps_or_deletes_data(); print("ok")
+    test_migrates_old_db(); test_short_list_search_and_let_go(); test_flows_counted(); test_week_totals(); test_step_checks(); test_hide_and_rename_actions(); test_work_and_personal_sides(); test_reset_backs_up_first(); test_done_counted(); test_history(); test_paths(); test_updates(); test_backup_label(); test_backups_listed_and_restored(); test_uninstall_keeps_or_deletes_data(); test_weekly_backups(); print("ok")

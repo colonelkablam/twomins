@@ -293,7 +293,10 @@ Work in this order. Each item should be usable before starting the next.
 - **Settings window (started):** ⚙ in the picker corner, tray "Settings…", Ctrl+, . Refused while
   a timer runs. Has:
   - where things are: data (with sizes), config, app folder, each with Open;
-  - backups: `Store.backups()` / `restore()`. Restore goes through SQLite's backup API into the
+  - backups: "Back up now" (`by-hand` label); weekly `Store.auto_backup()` from the instance
+    (5 s after start, then on the 60 s tick; only if the newest backup of any kind is > 7 days
+    old and there's data; keeps the newest 4 `weekly`, never prunes other labels);
+    `Store.backups()` / `restore()`. Restore goes through SQLite's backup API into the
     live connection, backs up first (`before-restore`), runs migrations, and refuses a newer schema.
     Click twice;
   - reset all data: `Store.reset()` backs up first (`before-reset`); typed "clear data";
