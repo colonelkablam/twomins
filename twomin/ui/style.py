@@ -88,6 +88,11 @@ QLabel#rowmeta {{ color: {MUTED}; font-size: {META}pt; }}
 QListWidget#history::item:disabled {{ color: {FAINT}; font-size: {KEYS}pt; padding: 10px 12px 2px 12px; border: none; background: transparent; }}
 QLabel#detail {{ font-size: {BODY}pt; }}
 QScrollArea#detail, QWidget#detailbody {{ background: transparent; }}
+QScrollArea#page {{ border: none; }}
+QScrollBar:vertical {{ background: transparent; width: 8px; margin: 4px 2px; }}
+QScrollBar::handle:vertical {{ background: {LINE}; border-radius: 3px; min-height: 30px; }}
+QScrollBar::handle:vertical:hover {{ background: {MUTED}; }}
+QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ height: 0; background: none; }}
 QListWidget#past {{ font-size: {META}pt; color: {MUTED}; }}
 QListWidget#past::item {{ padding: 3px 8px; }}
 QListWidget#past::item:selected {{ color: {TEXT}; }}
@@ -112,6 +117,8 @@ QPushButton#gear {{ background: transparent; border: none; border-radius: 8px; p
 QPushButton#gear:hover {{ background: {RAISED}; }}
 QPushButton#danger {{ color: {DANGER}; border: 1px solid {DANGER}; }}
 QPushButton#danger:disabled {{ color: {FAINT}; border: 1px solid {LINE}; }}
+QPushButton#forget {{ background: transparent; border: none; color: {MUTED}; padding: 8px 6px; }}
+QPushButton#forget:hover {{ color: {DANGER}; }}
 
 /* Buttons with a keycap: the label takes the button's colour; the key sits in a small box */
 QPushButton QLabel {{ background: transparent; }}

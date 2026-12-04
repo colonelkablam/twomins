@@ -86,12 +86,14 @@ twomin/
 │   ├── steps.py     # is_vague() / split_step(): hints on a step as it's typed
 │   ├── paths.py     # data_dir() / config_file(): XDG on Linux, ~/Library/Application Support on macOS
 │   ├── updates.py   # version from git tags; check() / update() for release copies
+│   ├── uninstall.py # run uninstall.sh --from-app; delete data folders only when asked
 │   └── store.py     # SQLite + MIGRATIONS (PRAGMA user_version); short list, search, let_go
 ├── ui/
 │   ├── popup.py     # PickPage → ShrinkPage; emits start(task_id, title, steps)
 │   ├── mini.py      # on-top timer: RUN (countdown / focus count-up) → FINISH → UNDO
 │   ├── switch.py    # Switch: a QCheckBox painted as a sliding on/off pill
-│   ├── settings.py  # Settings window: version + update; reset all data (typed "clear data", backup first)
+│   ├── settings.py  # Settings: where things are (+ sizes, Open), version + update, backups
+│   │                #   (Restore), reset all data, uninstall. Scrolls when the screen is short
 │   ├── shortcut.py  # ctrl("H"): the Control key on both Linux and macOS (Qt's Ctrl is ⌘ on a Mac)
 │   ├── history.py   # History window: every started task + search; read-only
 │   ├── about.py     # "About twomins…" (tray menu only): how to use, credits, MIT/no-liability
@@ -288,10 +290,28 @@ Work in this order. Each item should be usable before starting the next.
   (and a clinician if it's nearly every task), not a score.
 - **Installer: more distros/desktops** (Arch, openSUSE; KDE/Cinnamon hotkeys): one adapter each.
 - **Maybe:** "reopen" a finished task when its title is typed again (keeps notes + step history).
-- **Settings window (started):** ⚙ in the picker corner, tray "Settings…", Ctrl+, . Has: reset all
-  data (`Store.reset()`: sqlite backup to `backups/`, then delete rows; typed "clear data" to
-  unlock; refused while a timer runs). **Later in it:** timer length, a true-delete tool for
-  single tasks (the picker only "lets go"). Keep it out of the start flow.
+- **Settings window (started):** ⚙ in the picker corner, tray "Settings…", Ctrl+, . Refused while
+  a timer runs. Has:
+  - where things are: data (with sizes), config, app folder, each with Open;
+  - backups: "Back up now" (`by-hand` label); weekly `Store.auto_backup()` from the instance
+    (5 s after start, then on the 60 s tick; only if the newest backup of any kind is > 7 days
+    old and there's data; keeps the newest 4 `weekly`, never prunes other labels);
+    `Store.backups()` / `restore()` / `delete_backup()` (only files in `backups/` with a backup
+    name). Newest five, then "Show all (N)" expands in place: no list that scrolls inside the
+    scrolling window. Delete is quiet grey (red on hover) and turns into a red "Yes, delete".
+    Restore goes through SQLite's backup API into the live connection, backs up first
+    (`before-restore`), runs migrations, and refuses a newer schema. Both are click twice;
+  - reset all data: `Store.reset()` backs up first (`before-reset`); typed "clear data";
+  - uninstall: `core/uninstall.run()` → `uninstall.sh --from-app` (the app quits itself; on a Mac
+    the login item isn't booted out, which would kill it). Data is kept unless "Also delete my
+    data" + typed "clear data". Never deletes the app folder (on a dev copy it's the checkout).
+    After it, closing Settings quits the instance too (`twomin --quit`, since Settings may be in
+    the hotkey's popup process).
+
+  Rule: anything that replaces data backs up first; deleting data needs typed confirmation;
+  deleting one backup (a copy, not your data) is two clicks, like restore.
+  **Later in it:** timer length, a true-delete tool for single tasks (the picker only "lets go").
+  Keep it out of the start flow.
 
 ## Known gaps
 
