@@ -251,7 +251,8 @@ clone of the same GitHub repo.
    - screenshots for anything visual: `widget.grab().save(path)` into the scratchpad, then look
      at them and fix what's off before reporting. Call `load_fonts()` and set `QSS` first.
    Headless runs can't show IBus, focus or window stacking; say so rather than claim it works.
-3. **Report** what changed and how it was checked, then wait. **Commit and push only when Nick
+3. **Report** what changed and how it was checked, then wait. Tags are pushed by Nick: a cloud
+   Claude session can push its own branch and merge PRs, but its proxy refuses tag pushes. **Commit and push only when Nick
    says "commit and push".** One commit per round, a descriptive message, then `git push`.
 4. **Nick updates and tries it** on the real desktop:
    ```bash
@@ -277,9 +278,11 @@ Work in this order. Each item should be usable before starting the next.
   `tasks.nudge` column is left unused (shipped migrations are never edited).
 - **v2.2 (done):** At work / personal: one switch (instance-held, resets on restart or a long
   sleep), per-task Personal/Work chip, see all for one popup. Personal is the default.
-- **v2.3 (in progress): macOS + releases.** Mac seams, installer, CI on macOS, tags + one-click
-  update for release copies. Needs a first try on a real Mac (hotkey via Shortcuts, focus,
-  always-on-top, Dock icon hidden, notifications) before tagging v0.3.0.
+- **v2.3 (released as v0.3.0): macOS + releases.** Mac seams, installer, CI on macOS, tags +
+  one-click update for release copies. Still needs a first try on a real Mac (hotkey via
+  Shortcuts, focus, always-on-top, Dock icon hidden, notifications).
+- **v0.4.0 (released):** Settings: where things are, backups (by hand, weekly, restore, delete),
+  uninstall.
 - **Next:** v3 cues.
 - **v3: cues.** If-then plans in the user's own words ("If I sit down after lunch → start
   [task]"), triggered by events the computer can see (login, unlock, first wake of the day)
