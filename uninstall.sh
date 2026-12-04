@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 # Removes menu entry, autostart, icon and (on GNOME) the hotkey; on macOS the app in
 # ~/Applications and the login item. Keeps your data and the system packages.
+# --from-app: run by Settings → Uninstall. The instance is the caller and quits itself, so
+# don't stop it (on a Mac, unloading the login item would kill it mid-way).
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
+FROM_APP=""
+[[ "${1:-}" == --from-app ]] && FROM_APP=1
 
-"$DIR/.venv/bin/twomin" --quit 2>/dev/null || true
+[[ -n $FROM_APP ]] || "$DIR/.venv/bin/twomin" --quit 2>/dev/null || true
 
 if [[ "$(uname -s)" == Darwin ]]; then
   label="io.github.colonelkablam.twomins"
-  launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+  # Not KeepAlive: with the file gone, it doesn't come back once the app quits.
+  [[ -n $FROM_APP ]] || launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
   rm -f "$HOME/Library/LaunchAgents/$label.plist"
   rm -rf "$HOME/Applications/twomins.app"
   echo "Delete the twomins shortcut in the Shortcuts app, if you made one."

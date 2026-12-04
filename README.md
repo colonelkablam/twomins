@@ -144,10 +144,14 @@ Then press **Super+T** and type what you're avoiding.
 | Other distros or desktops | skipped, with a list of what to install | menu and autostart work everywhere; set the shortcut by hand (the installer prints the command) | not yet |
 
 ### Uninstall
+⚙ Settings → **Uninstall** (click twice), or in a terminal:
+
     ./uninstall.sh
 
-Removes the menu entry or app, autostart and hotkey. Keeps your data and the system packages;
-delete the folder afterwards if you like.
+Removes the menu entry or app, autostart and hotkey. Keeps your data and the system packages,
+unless you tick **Also delete my data** in Settings (then type `clear data`: backups go too).
+Delete the twomins folder afterwards; Settings never deletes it, because on a development copy
+it holds the code.
 
 ## Update
 **A release copy:** ⚙ Settings → **Check for updates** → **Update and restart**. It only
@@ -164,12 +168,18 @@ first launch. Re-run `./install.sh` only if the installer itself changed.
 Quick test without waiting two minutes: `.venv/bin/twomin --quit; .venv/bin/twomin --seconds 10`
 (then `.venv/bin/twomin --restart` to bring the tray back).
 
-## Settings and reset
-⚙ in the picker's bottom-right corner, **Settings…** in the tray menu, or Ctrl+, . **Reset all
-data** deletes every task, start and note; you have to type `clear data` first, and a backup
-copy is always saved to the `backups` folder next to your data (see below), as
-`twomin-<date>-<time>.db`. To undo a reset, quit twomins and copy that file back over
-`twomin.db`. Updates save a `twomin-before-<version>-…` copy the same way.
+## Settings, backups and reset
+⚙ in the picker's bottom-right corner, **Settings…** in the tray menu, or Ctrl+, .
+
+- **Where things are:** your data (with its size and the backups' size), the settings file and
+  the app folder, each with an **Open** button.
+- **Backups:** a copy of your data is saved before every update, reset and restore, in the
+  `backups` folder next to your data (see below). Settings lists the newest five; **Restore**
+  (click twice) puts one back. What you had is saved first, so a restore can be undone too. A
+  copy made by a newer twomins can't be restored into an older one.
+- **Reset all data** deletes every task, start and note; you have to type `clear data` first,
+  and a backup is saved first.
+- **Uninstall:** see above.
 
 ## Config and data
 | | Linux | macOS |

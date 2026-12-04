@@ -198,7 +198,7 @@ class PickPage(QWidget):
     def _open_settings(self) -> None:
         from .settings import Settings
         self._settings = Settings(self.store, self.window())
-        self._settings.data_reset.connect(self.reload)
+        self._settings.data_changed.connect(self.reload)
         self._settings.open()
 
     def _open_history(self) -> None:

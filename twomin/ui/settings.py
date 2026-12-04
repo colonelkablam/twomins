@@ -1,25 +1,34 @@
-"""Settings: kept out of the start flow. Version + updates, and reset all data, safely.
+"""Settings: kept out of the start flow. Where things are, version + updates, backups,
+reset all data, uninstall.
 
 Updates only when asked: "Check for updates" is the only thing that goes online, and only a
-release copy is offered one. Reset always writes a backup copy first, and only unlocks after
-typing "clear data". Window-modal (open(), not exec()) and never closed from inside its own
-handlers.
+release copy is offered one. Everything that replaces data (update, restore, reset) writes a
+backup copy first. Deleting data (reset, or uninstall with "also delete my data") only unlocks
+after typing "clear data"; restore and a plain uninstall can be undone, so a second click is
+enough. Never closed from inside its own handlers.
 """
 from __future__ import annotations
 
+import subprocess
+import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QApplication, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout,
+    QApplication, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
+    QVBoxLayout, QWidget,
 )
 
-from ..core import updates
-from ..core.store import Store
+from ..core import uninstall, updates
+from ..core.paths import IS_MAC, config_file, data_dir
+from ..core.store import Backup, Store, human_size
 from .style import TEXT
+from .switch import Switch
 
 CONFIRM = "clear data"
+SHOWN_BACKUPS = 5                  # the rest are a click away in the folder
 
 
 def _tidy(path) -> str:
@@ -35,15 +44,61 @@ def _lab(text: str, name: str) -> QLabel:
     return lab
 
 
+def _line(text: str, name: str) -> QLabel:
+    """A one-line label for rows: never wraps, so a row can't be squeezed to nothing."""
+    lab = QLabel(text, objectName=name)
+    lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    return lab
+
+
+def open_folder(path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+    QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+
+def _open_btn(path: Path) -> QPushButton:
+    b = QPushButton("Open", objectName="quiet")
+    b.setToolTip(str(path))
+    b.clicked.connect(lambda: open_folder(path))
+    return b
+
+
+def _when(b: Backup) -> str:
+    return f"{b.when.day} {b.when:%b %Y, %H:%M}"
+
+
+def _what(label: str) -> str:
+    if label == "before-restore":
+        return "Before a restore"
+    if label == "before-reset":
+        return "Before a reset"
+    if label.startswith("before-"):
+        return f"Before updating to {label[len('before-v'):]}"
+    return "Backup"
+
+
+def _starts(n: int | None) -> str:
+    return "can't be read" if n is None else f"{n} start{'' if n == 1 else 's'}"
+
+
+def _quit_everywhere() -> None:
+    """After uninstalling: stop the instance (this may be the hotkey's popup process, not the
+    instance), then this process."""
+    subprocess.Popen([sys.executable, "-m", "twomin", "--quit"], start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    QApplication.quit()
+
+
 class Settings(QDialog):
-    data_reset = Signal()
+    data_changed = Signal()          # reset or restore: refresh anything showing totals
+    uninstalled = Signal()
     _checked = Signal(object)        # updates.Check, from the worker thread
     _updated = Signal(str)           # "" on success, else why it failed
+    _removed = Signal(str)           # uninstall: "" on success, else why it failed
 
     def __init__(self, store: Store, parent=None):
         super().__init__(parent, Qt.Window | Qt.WindowStaysOnTopHint)
         self.setWindowTitle("twomins settings")
-        self.setMinimumWidth(460)
         self.store = store
 
         self.confirm = QLineEdit(placeholderText=f"type {CONFIRM}")
@@ -51,15 +106,42 @@ class Settings(QDialog):
         self.reset_btn.setEnabled(False)
         self.result = _lab("", "meta")
         self.result.hide()
-        close = QPushButton("Close", objectName="quiet")
+        self.close_btn = QPushButton("Close", objectName="quiet")
 
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(26, 22, 26, 18)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        self.scroll = QScrollArea(objectName="page", widgetResizable=True)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        body = QWidget(objectName="pagebody")
+        self.scroll.setWidget(body)
+        outer.addWidget(self.scroll, 1)
+        lay = QVBoxLayout(body)
+        lay.setContentsMargins(26, 22, 26, 10)
         lay.setSpacing(8)
         lay.addWidget(_lab("Settings", "hero"))
+
+        # ---- where things are
         lay.addSpacing(6)
-        lay.addWidget(_lab("Your data", "prompt"))
-        lay.addWidget(_lab(_tidy(store.path), "meta"))
+        lay.addWidget(_lab("Where things are", "prompt"))
+        self.size_lab = _line("", "meta")
+        places = [("Your data and settings" if IS_MAC else "Your data", data_dir(), self.size_lab)]
+        if not IS_MAC:                                   # on a Mac it's the same folder
+            places.append(("Settings file", config_file().parent, None))
+        places.append(("The app", updates.REPO, None))
+        for name, path, extra in places:
+            row = QHBoxLayout()
+            col = QVBoxLayout()
+            col.setSpacing(0)
+            col.addWidget(_line(name, "body"))
+            col.addWidget(_line(_tidy(path), "meta"))
+            if extra is not None:
+                col.addWidget(extra)
+            row.addLayout(col, 1)
+            row.addWidget(_open_btn(path), 0, Qt.AlignTop)
+            lay.addLayout(row)
+
+        # ---- version
         lay.addSpacing(10)
         lay.addWidget(_lab("Version", "prompt"))
         self.version = _lab(f"twomins {updates.version()}", "meta")
@@ -77,38 +159,148 @@ class Settings(QDialog):
         self.update_note.hide()
         lay.addWidget(self.update_note)
         self.latest: str | None = None
+
+        # ---- backups
+        lay.addSpacing(10)
+        head = QHBoxLayout()
+        head.addWidget(_lab("Backups", "prompt"), 1)
+        head.addWidget(_open_btn(store.backup_dir()))
+        lay.addLayout(head)
+        lay.addWidget(_lab(
+            "A copy is saved before every update, reset and restore. Restoring one saves what "
+            "you have now first, so you can always go back.", "meta"))
+        self.backup_box = QVBoxLayout()
+        self.backup_box.setSpacing(2)
+        lay.addLayout(self.backup_box)
+        self.restore_note = _lab("", "meta")
+        self.restore_note.hide()
+        lay.addWidget(self.restore_note)
+        self._armed: QPushButton | None = None           # the restore button asking "sure?"
+
+        # ---- reset
         lay.addSpacing(10)
         lay.addWidget(_lab("Reset all data", "prompt"))
         lay.addWidget(_lab(
             "Deletes every task, start, note and flow. twomins starts again empty. "
-            f"A backup copy is saved first, to {_tidy(store.backup_dir())}.", "meta"))
+            "A backup copy is saved first (see Backups).", "meta"))
         lay.addWidget(_lab(f"Type “{CONFIRM}” to unlock the button.", "meta"))
         row = QHBoxLayout()
         row.addWidget(self.confirm, 1)
         row.addWidget(self.reset_btn)
         lay.addLayout(row)
         lay.addWidget(self.result)
+
+        # ---- uninstall
+        lay.addSpacing(10)
+        lay.addWidget(_lab("Uninstall", "prompt"))
+        lay.addWidget(_lab(
+            ("Removes twomins from Applications and your login items. "
+             if IS_MAC else "Removes twomins from the app menu, autostart and the hotkey. ")
+            + f"The app folder ({_tidy(updates.REPO)}) stays: delete it yourself afterwards.",
+            "meta"))
+        self.delete_data = Switch("Also delete my data, backups included")
+        lay.addWidget(self.delete_data)
+        self.un_confirm = QLineEdit(placeholderText=f"type {CONFIRM}")
+        self.un_confirm.hide()
+        self.un_btn = QPushButton("Uninstall")
+        urow = QHBoxLayout()
+        urow.addWidget(self.un_confirm, 1)
+        urow.addStretch(0)
+        urow.addWidget(self.un_btn)
+        lay.addLayout(urow)
+        self.un_note = _lab("", "meta")
+        self.un_note.hide()
+        lay.addWidget(self.un_note)
+
         lay.addStretch(1)
         bottom = QHBoxLayout()
+        bottom.setContentsMargins(26, 4, 26, 14)
         bottom.addStretch(1)
-        bottom.addWidget(close)
-        lay.addLayout(bottom)
+        bottom.addWidget(self.close_btn)
+        outer.addLayout(bottom)
 
         self.confirm.textChanged.connect(
             lambda t: self.reset_btn.setEnabled(t.strip().lower() == CONFIRM))
         self.confirm.returnPressed.connect(lambda: QTimer.singleShot(0, self._reset))
         self.reset_btn.clicked.connect(lambda: QTimer.singleShot(0, self._reset))
-        close.clicked.connect(lambda: QTimer.singleShot(0, self.accept))
+        self.close_btn.clicked.connect(lambda: QTimer.singleShot(0, self.accept))
         self.check_btn.clicked.connect(self._check)
         self.update_btn.clicked.connect(self._update)
         self._checked.connect(self._show_check)
         self._updated.connect(self._show_updated)
+        self.delete_data.toggled.connect(self._uninstall_mode)
+        self.un_confirm.textChanged.connect(lambda _: self._uninstall_mode())
+        self.un_btn.clicked.connect(lambda: QTimer.singleShot(0, self._uninstall))
+        self._removed.connect(self._show_removed)
+        self._fill_backups()
+        self.setFixedWidth(480)
+        QTimer.singleShot(0, self.adjustSize)
+
+    def sizeHint(self):                                  # all of it, unless the screen is smaller
+        hint = super().sizeHint()
+        body = self.scroll.widget().sizeHint().height() + 50
+        screen = (self.screen() or QApplication.primaryScreen()).availableGeometry().height()
+        hint.setHeight(min(body, int(screen * 0.85)))
+        return hint
+
+    # ---- sizes and backups
+    def _fill_backups(self) -> None:
+        db, backups = self.store.sizes()
+        self.size_lab.setText(f"{human_size(db)} · backups {human_size(backups)}"
+                              if backups else human_size(db))
+        while self.backup_box.count():
+            item = self.backup_box.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        self._armed = None
+        found = self.store.backups()
+        if not found:
+            self.backup_box.addWidget(_lab("None yet.", "meta"))
+        for b in found[:SHOWN_BACKUPS]:
+            row = QWidget()
+            h = QHBoxLayout(row)
+            h.setContentsMargins(0, 0, 0, 0)
+            col = QVBoxLayout()
+            col.setSpacing(0)
+            col.addWidget(_line(_what(b.label), "body"))
+            col.addWidget(_line(f"{_when(b)} · {_starts(b.starts)} · {human_size(b.size)}", "meta"))
+            h.addLayout(col, 1)
+            btn = QPushButton("Restore")
+            if b.newer or b.starts is None:
+                btn.setEnabled(False)
+                btn.setToolTip("From a newer version of twomins" if b.newer else "Can't be read")
+            btn.clicked.connect(lambda _=False, b=b, btn=btn: self._restore(b, btn))
+            h.addWidget(btn, 0, Qt.AlignVCenter)
+            self.backup_box.addWidget(row)
+        if len(found) > SHOWN_BACKUPS:
+            more = len(found) - SHOWN_BACKUPS
+            self.backup_box.addWidget(_lab(f"{more} older in the folder (Open).", "meta"))
+
+    def _restore(self, b: Backup, btn: QPushButton) -> None:
+        if self._armed is not btn:                       # first click: ask, in place
+            if self._armed is not None:
+                self._armed.setText("Restore")
+            self._armed = btn
+            btn.setText("Yes, restore")
+            return
+        try:
+            self.store.restore(b.path)
+        except ValueError as e:
+            self._note(self.restore_note, f"Couldn't restore: {e}. Nothing was changed.")
+            return
+        self._note(self.restore_note,
+                   f"Restored the copy from {_when(b)}. What you had before is saved as a backup.")
+        QTimer.singleShot(0, self._fill_backups)         # we're inside one of its buttons
+        self.data_changed.emit()
+
+    def _note(self, lab: QLabel, text: str) -> None:
+        lab.setText(text)
+        lab.setVisible(bool(text))
+        QTimer.singleShot(0, self.adjustSize)
 
     # ---- updates (git runs in a thread so the window stays responsive)
     def _say(self, text: str) -> None:
-        self.update_note.setText(text)
-        self.update_note.setVisible(bool(text))
-        QTimer.singleShot(0, self.adjustSize)          # grow to fit the new line
+        self._note(self.update_note, text)
 
     def _check(self) -> None:
         self.check_btn.setEnabled(False)
@@ -159,8 +351,46 @@ class Settings(QDialog):
     def _reset(self) -> None:
         if self.confirm.text().strip().lower() != CONFIRM:
             return
-        backup = self.store.reset()
+        self.store.reset()
         self.confirm.clear()
-        self.result.setText(f"All data cleared. Backup saved: {_tidy(backup)}")
-        self.result.show()
-        self.data_reset.emit()
+        self._note(self.result, "All data cleared. A backup was saved first: it's at the top "
+                                "of Backups if you want it back.")
+        self._fill_backups()
+        self.data_changed.emit()
+
+    # ---- uninstall
+    def _uninstall_mode(self) -> None:
+        """Keeping data: a second click confirms. Deleting it: typed "clear data" unlocks."""
+        deleting = self.delete_data.isChecked()
+        self.un_confirm.setVisible(deleting)
+        self.un_btn.setObjectName("danger" if deleting else "")
+        self.un_btn.setStyle(self.un_btn.style())       # re-apply QSS for the new name
+        self.un_btn.setText("Uninstall")
+        self.un_btn.setEnabled(not deleting or self.un_confirm.text().strip().lower() == CONFIRM)
+
+    def _uninstall(self) -> None:
+        deleting = self.delete_data.isChecked()
+        if deleting and self.un_confirm.text().strip().lower() != CONFIRM:
+            return
+        if not deleting and self.un_btn.text() != "Yes, uninstall":
+            self.un_btn.setText("Yes, uninstall")
+            return
+        for w in (self.un_btn, self.delete_data, self.un_confirm):
+            w.setEnabled(False)
+        self._note(self.un_note, "Uninstalling…")
+        threading.Thread(target=lambda: self._removed.emit(uninstall.run(deleting)),
+                         daemon=True).start()
+
+    def _show_removed(self, error: str) -> None:
+        if error:
+            for w in (self.un_btn, self.delete_data, self.un_confirm):
+                w.setEnabled(True)
+            self._note(self.un_note, f"Couldn't uninstall ({error}).")
+            return
+        kept = ("" if self.delete_data.isChecked()
+                else f" Your data is still in {_tidy(data_dir())}, for if you come back.")
+        self._note(self.un_note, f"Uninstalled.{kept} twomins closes with this window. "
+                                 f"Then delete {_tidy(updates.REPO)} to remove the rest.")
+        self.close_btn.setText("Close twomins")
+        self.uninstalled.emit()
+        self.finished.connect(lambda _: QTimer.singleShot(0, _quit_everywhere))

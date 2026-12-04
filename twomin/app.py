@@ -147,11 +147,17 @@ class Controller(QObject):
         if self.busy:                      # never reset under a running timer
             return self.mini.bring_forward()
         self._settings = Settings(self.store)
-        self._settings.data_reset.connect(self._refresh_stats)
+        self._settings.data_changed.connect(self._refresh_stats)
+        self._settings.uninstalled.connect(self._uninstalled)
         self._settings.show()
         macos.activate()
         self._settings.raise_()
         self._settings.activateWindow()
+
+    def _uninstalled(self) -> None:
+        """Settings has uninstalled us: nothing else to offer. Quits when Settings closes."""
+        if self.tray is not None:
+            self.tray.hide()
 
     # ---- tray (GNOME needs the AppIndicator extension; app works without it)
     def _make_tray(self) -> QSystemTrayIcon | None:

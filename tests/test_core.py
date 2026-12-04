@@ -276,6 +276,76 @@ def test_backup_label():
         assert sqlite3.connect(b).execute("SELECT title FROM tasks").fetchone() == ("keep me",)
 
 
+def test_backups_listed_and_restored():
+    import tempfile
+    from twomin.core.store import MIGRATIONS, human_size
+    with tempfile.TemporaryDirectory() as tmp:
+        s = Store(Path(tmp) / "twomin.db")
+        a = s.add_task("before"); s.start_session(a.id, ["one"])
+        first = s.backup(label="before-v0.3.1")
+        twin = s.backup(label="before-v0.3.1")           # same second: a new file, not a clobber
+        assert first != twin and first.exists() and twin.exists()
+        b = s.add_task("after"); s.start_session(b.id, ["two"])
+        listed = s.backups()
+        assert [x.label for x in listed] == ["before-v0.3.1"] * 2 and listed[0].starts == 1
+        db_size, backup_size = s.sizes()
+        assert db_size > 0 and backup_size == first.stat().st_size + twin.stat().st_size
+
+        undo = s.restore(first)                         # back to one task, one start
+        assert s.starts_since() == 1 and [t.title for t in s.open_tasks()] == ["before"]
+        assert undo.name.startswith("twomin-before-restore-")
+        assert Store(undo).starts_since() == 2          # what was replaced is kept
+        s.restore(undo)                                 # and the restore can be undone
+        assert s.starts_since() == 2
+
+        old = Path(tmp) / "backups" / "twomin-20250101-090000.db"   # an old copy: migrated
+        o = sqlite3.connect(old); o.executescript(open_schema()); o.execute("PRAGMA user_version=0")
+        o.execute("INSERT INTO tasks(title) VALUES ('old')"); o.commit(); o.close()
+        s.restore(old)
+        assert s.db.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS)
+        assert [t.title for t in s.search_open("")] == ["old"]
+
+        new = Path(tmp) / "backups" / "twomin-20990101-090000.db"   # from a newer twomins
+        n = sqlite3.connect(new); n.executescript(open_schema())
+        n.execute(f"PRAGMA user_version={len(MIGRATIONS) + 1}"); n.commit(); n.close()
+        assert s.backups()[0].newer
+        try:
+            s.restore(new)
+            raise AssertionError("should refuse a newer backup")
+        except ValueError:
+            pass
+        assert human_size(500) == "1 KB" and human_size(98_304) == "96 KB"
+        assert human_size(5 * 1024 * 1024) == "5.0 MB"
+
+
+def open_schema() -> str:
+    from twomin.core.store import SCHEMA
+    return SCHEMA
+
+
+def test_uninstall_keeps_or_deletes_data():
+    import os, tempfile
+    from twomin.core import uninstall
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        repo = tmp / "repo"; repo.mkdir()
+        (repo / "uninstall.sh").write_text('[[ "$1" == --from-app ]] && touch "$(dirname "$0")/ran"\n')
+        old = {k: os.environ.get(k) for k in ("XDG_DATA_HOME", "XDG_CONFIG_HOME")}
+        os.environ["XDG_DATA_HOME"] = str(tmp / "data"); os.environ["XDG_CONFIG_HOME"] = str(tmp / "cfg")
+        try:
+            (tmp / "data" / "twomin").mkdir(parents=True); (tmp / "cfg" / "twomin").mkdir(parents=True)
+            assert uninstall.run(False, repo) == "" and (repo / "ran").exists()
+            assert (tmp / "data" / "twomin").exists()                     # kept by default
+            assert uninstall.run(True, repo) == ""
+            assert not (tmp / "data" / "twomin").exists() and not (tmp / "cfg" / "twomin").exists()
+            assert (tmp / "data").exists() and repo.exists()              # nothing wider, never the app
+            (repo / "uninstall.sh").write_text("echo broken >&2; exit 3\n")
+            assert uninstall.run(False, repo) == "broken"
+        finally:
+            for k, v in old.items():
+                os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+
+
 if __name__ == "__main__":
     test_countdown(); test_store(); test_recent_steps(); test_close_orphans()
-    test_migrates_old_db(); test_short_list_search_and_let_go(); test_flows_counted(); test_week_totals(); test_step_checks(); test_hide_and_rename_actions(); test_work_and_personal_sides(); test_reset_backs_up_first(); test_done_counted(); test_history(); test_paths(); test_updates(); test_backup_label(); print("ok")
+    test_migrates_old_db(); test_short_list_search_and_let_go(); test_flows_counted(); test_week_totals(); test_step_checks(); test_hide_and_rename_actions(); test_work_and_personal_sides(); test_reset_backs_up_first(); test_done_counted(); test_history(); test_paths(); test_updates(); test_backup_label(); test_backups_listed_and_restored(); test_uninstall_keeps_or_deletes_data(); print("ok")

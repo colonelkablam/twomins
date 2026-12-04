@@ -1,7 +1,9 @@
 """SQLite persistence. One file, no ORM."""
 from __future__ import annotations
 
+import re
 import sqlite3
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -62,6 +64,39 @@ _OPEN = """
         FROM tasks t WHERE t.done=0 AND t.let_go=0 AND {where}
     ) WHERE touched >= ? ORDER BY touched DESC LIMIT ?
 """
+
+
+_BACKUP_NAME = re.compile(r"twomin-(?:(?P<label>.+)-)?(?P<when>\d{8}-\d{6})(?:-\d+)?\.db")
+
+
+@dataclass
+class Backup:
+    path: Path
+    label: str                 # "before-v0.3.1", "before-restore", "before-reset", or ""
+    when: datetime
+    size: int                  # bytes
+    starts: int | None         # None: the file can't be read
+    newer: bool                # made by a newer twomins than this one: can't be restored
+
+
+def human_size(n: int) -> str:
+    """1536 -> "2 KB". Whole KB below a megabyte, one decimal above."""
+    if n < 1024 * 1024:
+        return f"{max(1, round(n / 1024))} KB"
+    return f"{n / (1024 * 1024):.1f} MB"
+
+
+def _peek(path: Path) -> tuple[int | None, int]:
+    """(starts, schema version) of a database file, opened read-only."""
+    try:
+        db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            return db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0], version
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return None, 0
 
 
 def default_path() -> Path:
@@ -219,7 +254,10 @@ class Store:
         """Copy the whole database to backups/twomin-<label->date-time.db. Returns the file."""
         folder = Path(backup_dir) if backup_dir else self.backup_dir()
         folder.mkdir(parents=True, exist_ok=True)
-        dest = folder / f"twomin-{label + '-' if label else ''}{datetime.now():%Y%m%d-%H%M%S}.db"
+        stem = f"twomin-{label + '-' if label else ''}{datetime.now():%Y%m%d-%H%M%S}"
+        dest, n = folder / f"{stem}.db", 2
+        while dest.exists():                          # two in one second: never overwrite one
+            dest, n = folder / f"{stem}-{n}.db", n + 1
         out = sqlite3.connect(str(dest))
         try:
             self.db.backup(out)
@@ -232,9 +270,50 @@ class Store:
 
         Returns the backup file. Schema and migrations stay, so the app carries on as new.
         """
-        dest = self.backup(backup_dir)
+        dest = self.backup(backup_dir, label="before-reset")
         self.db.executescript("DELETE FROM notes; DELETE FROM sessions; DELETE FROM tasks;")
         self.db.commit()
+        return dest
+
+    def backups(self) -> list[Backup]:
+        """Every backup copy, newest first."""
+        found = []
+        folder = self.backup_dir()
+        for p in folder.glob("twomin-*.db") if folder.is_dir() else ():
+            m = _BACKUP_NAME.fullmatch(p.name)
+            if not m:
+                continue
+            starts, version = _peek(p)
+            found.append(Backup(p, m["label"] or "", datetime.strptime(m["when"], "%Y%m%d-%H%M%S"),
+                                p.stat().st_size, starts, version > len(MIGRATIONS)))
+        return sorted(found, key=lambda b: (b.when, b.path.name), reverse=True)
+
+    def sizes(self) -> tuple[int, int]:
+        """(bytes in the database, bytes in all its backups)."""
+        db = Path(self.path).stat().st_size if str(self.path) != ":memory:" else 0
+        folder = self.backup_dir()
+        return db, sum(p.stat().st_size for p in folder.glob("*.db")) if folder.is_dir() else 0
+
+    def restore(self, path: Path) -> Path:
+        """Replace everything with a backup copy. The current data is backed up first, so a
+        restore can itself be undone. Returns that new backup.
+
+        Copies into the open connection (SQLite's backup API), so nothing needs restarting.
+        An older copy is brought up to date by the migrations; a newer one is refused.
+        """
+        path = Path(path)
+        starts, version = _peek(path)
+        if starts is None:
+            raise ValueError("that backup can't be read")
+        if version > len(MIGRATIONS):
+            raise ValueError("that backup is from a newer version of twomins")
+        dest = self.backup(label="before-restore")
+        src = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            src.backup(self.db)
+        finally:
+            src.close()
+        self._migrate()
         return dest
 
     def close_orphans(self) -> int:
