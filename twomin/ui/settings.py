@@ -182,7 +182,8 @@ class Settings(QDialog):
         self.restore_note = _lab("", "meta")
         self.restore_note.hide()
         lay.addWidget(self.restore_note)
-        self._armed: QPushButton | None = None           # the restore button asking "sure?"
+        self._armed: QPushButton | None = None           # a button asking "sure?" (click twice)
+        self._show_all = False
 
         # ---- reset
         lay.addSpacing(10)
@@ -264,7 +265,7 @@ class Settings(QDialog):
         found = self.store.backups()
         if not found:
             self.backup_box.addWidget(_lab("None yet.", "meta"))
-        for b in found[:SHOWN_BACKUPS]:
+        for b in found if self._show_all else found[:SHOWN_BACKUPS]:
             row = QWidget()
             h = QHBoxLayout(row)
             h.setContentsMargins(0, 0, 0, 0)
@@ -273,6 +274,9 @@ class Settings(QDialog):
             col.addWidget(_line(_what(b.label), "body"))
             col.addWidget(_line(f"{_when(b)} · {_starts(b.starts)} · {human_size(b.size)}", "meta"))
             h.addLayout(col, 1)
+            delete = QPushButton("Delete", objectName="forget")
+            delete.clicked.connect(lambda _=False, b=b, btn=delete: self._delete(b, btn))
+            h.addWidget(delete, 0, Qt.AlignVCenter)
             btn = QPushButton("Restore")
             if b.newer or b.starts is None:
                 btn.setEnabled(False)
@@ -281,20 +285,58 @@ class Settings(QDialog):
             h.addWidget(btn, 0, Qt.AlignVCenter)
             self.backup_box.addWidget(row)
         if len(found) > SHOWN_BACKUPS:
-            more = len(found) - SHOWN_BACKUPS
-            self.backup_box.addWidget(_lab(f"{more} older in the folder (Open).", "meta"))
+            more = QPushButton("Show fewer" if self._show_all else f"Show all ({len(found)})",
+                               objectName="quiet")
+            more.clicked.connect(self._toggle_all)
+            line = QWidget()
+            lh = QHBoxLayout(line)
+            lh.setContentsMargins(0, 0, 0, 0)
+            lh.addWidget(more)
+            lh.addStretch(1)
+            self.backup_box.addWidget(line)
+
+    def _toggle_all(self) -> None:
+        self._show_all = not self._show_all
+        QTimer.singleShot(0, self._fill_backups)         # we're inside one of its buttons
+
+    def _confirmed(self, btn: QPushButton, yes: str) -> bool:
+        """Click twice: the first click turns the button into `yes`; the second confirms.
+        Arming another button puts the last one back."""
+        if self._armed is btn:
+            return True
+        if self._armed is not None:
+            self._restyle(self._armed, self._armed.property("first"),
+                          self._armed.property("first_name"))
+        btn.setProperty("first", btn.text())
+        btn.setProperty("first_name", btn.objectName())
+        self._restyle(btn, yes, "danger" if btn.objectName() == "forget" else btn.objectName())
+        self._armed = btn
+        return False
+
+    @staticmethod
+    def _restyle(btn: QPushButton, text: str, name: str) -> None:
+        btn.setText(text)
+        btn.setObjectName(name)
+        btn.setStyle(btn.style())                        # re-apply QSS for the new name
 
     def _backup_now(self) -> None:
         self.store.backup(label="by-hand")
         self._note(self.restore_note, "Backup saved: it's at the top of the list.")
         QTimer.singleShot(0, self._fill_backups)
 
+    def _delete(self, b: Backup, btn: QPushButton) -> None:
+        if not self._confirmed(btn, "Yes, delete"):
+            return
+        try:
+            self.store.delete_backup(b.path)
+        except (ValueError, OSError) as e:
+            self._note(self.restore_note, f"Couldn't delete it ({e}).")
+            return
+        self._note(self.restore_note, f"Deleted the backup from {_when(b)}.")
+        QTimer.singleShot(0, self._fill_backups)
+
     def _restore(self, b: Backup, btn: QPushButton) -> None:
-        if self._armed is not btn:                       # first click: ask, in place
-            if self._armed is not None:
-                self._armed.setText("Restore")
-            self._armed = btn
-            btn.setText("Yes, restore")
+        if not self._confirmed(btn, "Yes, restore"):
             return
         try:
             self.store.restore(b.path)

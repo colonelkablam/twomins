@@ -373,6 +373,22 @@ def test_weekly_backups():
         assert s.auto_backup(now=datetime.now() + timedelta(days=3)) is None
 
 
+def test_delete_backup():
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        s = Store(Path(tmp) / "twomin.db")
+        b = s.backup(label="by-hand")
+        stray = Path(tmp) / "notes.db"; stray.write_bytes(b"")
+        for bad in (stray, s.path):                       # only backups, never anything else
+            try:
+                s.delete_backup(bad)
+                raise AssertionError(f"should refuse {bad}")
+            except ValueError:
+                pass
+        s.delete_backup(b)
+        assert not b.exists() and s.backups() == [] and stray.exists() and Path(s.path).exists()
+
+
 if __name__ == "__main__":
     test_countdown(); test_store(); test_recent_steps(); test_close_orphans()
-    test_migrates_old_db(); test_short_list_search_and_let_go(); test_flows_counted(); test_week_totals(); test_step_checks(); test_hide_and_rename_actions(); test_work_and_personal_sides(); test_reset_backs_up_first(); test_done_counted(); test_history(); test_paths(); test_updates(); test_backup_label(); test_backups_listed_and_restored(); test_uninstall_keeps_or_deletes_data(); test_weekly_backups(); print("ok")
+    test_migrates_old_db(); test_short_list_search_and_let_go(); test_flows_counted(); test_week_totals(); test_step_checks(); test_hide_and_rename_actions(); test_work_and_personal_sides(); test_reset_backs_up_first(); test_done_counted(); test_history(); test_paths(); test_updates(); test_backup_label(); test_backups_listed_and_restored(); test_uninstall_keeps_or_deletes_data(); test_weekly_backups(); test_delete_backup(); print("ok")

@@ -314,6 +314,13 @@ class Store:
             p.unlink(missing_ok=True)
         return made
 
+    def delete_backup(self, path: Path) -> None:
+        """Delete one backup copy. Only ever a backup file in this store's backups folder."""
+        path = Path(path)
+        if path.parent.resolve() != self.backup_dir().resolve() or not _BACKUP_NAME.fullmatch(path.name):
+            raise ValueError(f"{path.name} isn't one of the backups")
+        path.unlink(missing_ok=True)
+
     def sizes(self) -> tuple[int, int]:
         """(bytes in the database, bytes in all its backups)."""
         db = Path(self.path).stat().st_size if str(self.path) != ":memory:" else 0

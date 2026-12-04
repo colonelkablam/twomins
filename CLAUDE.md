@@ -296,9 +296,11 @@ Work in this order. Each item should be usable before starting the next.
   - backups: "Back up now" (`by-hand` label); weekly `Store.auto_backup()` from the instance
     (5 s after start, then on the 60 s tick; only if the newest backup of any kind is > 7 days
     old and there's data; keeps the newest 4 `weekly`, never prunes other labels);
-    `Store.backups()` / `restore()`. Restore goes through SQLite's backup API into the
-    live connection, backs up first (`before-restore`), runs migrations, and refuses a newer schema.
-    Click twice;
+    `Store.backups()` / `restore()` / `delete_backup()` (only files in `backups/` with a backup
+    name). Newest five, then "Show all (N)" expands in place: no list that scrolls inside the
+    scrolling window. Delete is quiet grey (red on hover) and turns into a red "Yes, delete".
+    Restore goes through SQLite's backup API into the live connection, backs up first
+    (`before-restore`), runs migrations, and refuses a newer schema. Both are click twice;
   - reset all data: `Store.reset()` backs up first (`before-reset`); typed "clear data";
   - uninstall: `core/uninstall.run()` → `uninstall.sh --from-app` (the app quits itself; on a Mac
     the login item isn't booted out, which would kill it). Data is kept unless "Also delete my
@@ -306,7 +308,8 @@ Work in this order. Each item should be usable before starting the next.
     After it, closing Settings quits the instance too (`twomin --quit`, since Settings may be in
     the hotkey's popup process).
 
-  Rule: anything that replaces data backs up first; only deleting data needs typed confirmation.
+  Rule: anything that replaces data backs up first; deleting data needs typed confirmation;
+  deleting one backup (a copy, not your data) is two clicks, like restore.
   **Later in it:** timer length, a true-delete tool for single tasks (the picker only "lets go").
   Keep it out of the start flow.
 

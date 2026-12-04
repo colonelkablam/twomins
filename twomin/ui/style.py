@@ -117,6 +117,8 @@ QPushButton#gear {{ background: transparent; border: none; border-radius: 8px; p
 QPushButton#gear:hover {{ background: {RAISED}; }}
 QPushButton#danger {{ color: {DANGER}; border: 1px solid {DANGER}; }}
 QPushButton#danger:disabled {{ color: {FAINT}; border: 1px solid {LINE}; }}
+QPushButton#forget {{ background: transparent; border: none; color: {MUTED}; padding: 8px 6px; }}
+QPushButton#forget:hover {{ color: {DANGER}; }}
 
 /* Buttons with a keycap: the label takes the button's colour; the key sits in a small box */
 QPushButton QLabel {{ background: transparent; }}
