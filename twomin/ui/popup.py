@@ -8,10 +8,10 @@ import random
 from datetime import datetime
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QFontMetrics, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QMenu, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
-    QStackedWidget, QVBoxLayout, QWidget,
+    QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from .. import macos
@@ -316,6 +316,20 @@ def _dur(seconds: int | float) -> str:
 STEP_HINT = "e.g. open laptop, search “car service near me”"
 
 
+class _Elided(QLabel):
+    """One line that ends in "…" when it doesn't fit; the whole text is in the tooltip."""
+
+    def __init__(self, text: str, name: str):
+        super().__init__(text, objectName=name)
+        self._full = text
+        self.setToolTip(text)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
+    def resizeEvent(self, e) -> None:
+        self.setText(self.fontMetrics().elidedText(self._full, Qt.ElideRight, self.width()))
+        super().resizeEvent(e)
+
+
 class ShrinkPage(QWidget):
     go = Signal(list)
     back = Signal()
@@ -333,6 +347,8 @@ class ShrinkPage(QWidget):
         self.title_edit.setToolTip("Click to rename this task")
         self.title_edit.returnPressed.connect(self.step1.setFocus)   # Enter here never starts
         self.title_edit.editingFinished.connect(self._rename)
+        self.title_edit.installEventFilter(self)     # full title while editing, "…" otherwise
+        self._title_open = False                      # set on focus-in; only then can it rename
         self.start_label = f"Start {seconds // 60}:{seconds % 60:02d}  ▶"
         start = QPushButton(self.start_label, objectName="primary")
         self.start_btn = start
@@ -433,8 +449,7 @@ class ShrinkPage(QWidget):
         self.work_chip.setChecked(task.work)
         self.work_chip.setText("Work" if task.work else "Personal")
         self.work_chip.blockSignals(False)
-        self.title_edit.setText(task.title)
-        self.title_edit.setCursorPosition(0)
+        self._elide_title()
         for e in (self.step1, self.step2, self.step3):
             e.clear()
         self.cut_lab.hide()
@@ -455,6 +470,17 @@ class ShrinkPage(QWidget):
 
     # ---- ↑/↓ cycle through earlier steps for this task (like shell history)
     def eventFilter(self, obj, e):
+        if obj is self.title_edit:
+            if e.type() == QEvent.FocusIn and self.task is not None:
+                self._title_open = True                    # the box now holds the full title
+                self.title_edit.setText(self.task.title)
+                if e.reason() != Qt.MouseFocusReason:
+                    self.title_edit.selectAll()
+            elif e.type() == QEvent.FocusOut:
+                QTimer.singleShot(0, self._elide_title)    # after editingFinished has renamed
+            elif e.type() == QEvent.Resize and not self.title_edit.hasFocus():
+                QTimer.singleShot(0, self._elide_title)
+            return super().eventFilter(obj, e)
         # ⇧Del hides the highlighted earlier action, but only while the boxes still show it
         # unedited; otherwise the key keeps its normal text-box meaning. Caught before QLineEdit.
         if e.type() == QEvent.KeyPress and _is_hide(e) and self._showing_unedited():
@@ -503,9 +529,25 @@ class ShrinkPage(QWidget):
         box.setText(parts[1])
         self.step1.setFocus()
 
+    def _elide_title(self) -> None:
+        """A long title ends in "…" before the chip rather than being cut mid-word. The full
+        title is in the tooltip, and comes back the moment you click in to rename it."""
+        if self.task is None or self.title_edit.hasFocus():
+            return
+        room = self.title_edit.width() - 12                # the box's own padding
+        self.title_edit.setText(QFontMetrics(self.title_edit.font()).elidedText(
+            self.task.title, Qt.ElideRight, max(60, room)))
+        self.title_edit.setCursorPosition(0)
+        self.title_edit.setToolTip(f"{self.task.title}\nClick to rename this task")
+
     def _rename(self) -> None:
         new = self.title_edit.text().strip()
-        if not self.task or new == self.task.title:
+        # Only a title that was opened for editing: the shortened "…" text is never saved.
+        # (Not hasFocus(): Enter moves focus to the step box before this runs.)
+        if not self.task or not self._title_open:
+            return
+        self._title_open = False
+        if new == self.task.title:
             return
         if not new:                                   # empty: put the old title back
             self.title_edit.setText(self.task.title)
@@ -517,8 +559,21 @@ class ShrinkPage(QWidget):
         self.past.clear()
         starts, secs = self.store.task_totals(task.id)
         for started, steps, sec, times in self.history:
-            extra = f" ×{times}" if times > 1 else ""
-            self.past.addItem(f"{_when(started)}, {_dur(sec)}{extra}:  " + "  →  ".join(steps))
+            # The action first (it's what you're looking for), then its starts: the rows add
+            # up to the "N starts" above (less any you've hidden).
+            row = QWidget(objectName="row")
+            h = QHBoxLayout(row)
+            h.setContentsMargins(0, 3, 0, 3)
+            h.setSpacing(12)
+            what = _Elided("  →  ".join(steps), "pastaction")
+            h.addWidget(what, 1)
+            h.addWidget(_label(f"{_plural(times, 'start')} · {_dur(sec)} · {_when(started)}",
+                               "pastmeta", wrap=False))
+            row.ensurePolished()                      # styled fonts, so the height is right
+            it = QListWidgetItem()
+            it.setSizeHint(row.sizeHint())
+            self.past.addItem(it)
+            self.past.setItemWidget(it, row)
         shown = min(len(self.history), 5)
         self.past.setFixedHeight(shown * self.past.sizeHintForRow(0) + 4 if shown else 0)
         self.past.setVisible(bool(self.history))

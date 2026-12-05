@@ -94,8 +94,10 @@ QScrollBar::handle:vertical {{ background: {LINE}; border-radius: 3px; min-heigh
 QScrollBar::handle:vertical:hover {{ background: {MUTED}; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ height: 0; background: none; }}
 QListWidget#past {{ font-size: {META}pt; color: {MUTED}; }}
-QListWidget#past::item {{ padding: 3px 8px; }}
+QListWidget#past::item {{ padding: 0 8px; }}   /* vertical room is the row widget's own margin */
 QListWidget#past::item:selected {{ color: {TEXT}; }}
+QLabel#pastaction {{ font-size: {META}pt; background: transparent; }}
+QLabel#pastmeta {{ color: {MUTED}; font-size: {META}pt; background: transparent; }}
 
 QPushButton {{
     background: {RAISED}; border: 1px solid {LINE}; border-radius: 10px; padding: 8px 14px;
