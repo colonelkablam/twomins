@@ -101,7 +101,7 @@ class Settings(QDialog):
     _removed = Signal(str)           # uninstall: "" on success, else why it failed
 
     def __init__(self, store: Store, parent=None):
-        super().__init__(parent, Qt.Window | Qt.WindowStaysOnTopHint)
+        super().__init__(parent, Qt.Window)   # ordinary window: only the timer (and picker) stay on top
         self.setWindowTitle("twomins settings")
         self.store = store
 

@@ -51,7 +51,7 @@ ABOUT = [
 
 class About(QDialog):
     def __init__(self, parent=None):
-        super().__init__(parent, Qt.Window | Qt.WindowStaysOnTopHint)
+        super().__init__(parent, Qt.Window)   # ordinary window: only the timer (and picker) stay on top
         self.setWindowTitle("About twomins")
         self.setFixedWidth(500)                   # fixed: lets wrapped labels get their height
 

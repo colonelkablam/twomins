@@ -94,8 +94,10 @@ QScrollBar::handle:vertical {{ background: {LINE}; border-radius: 3px; min-heigh
 QScrollBar::handle:vertical:hover {{ background: {MUTED}; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ height: 0; background: none; }}
 QListWidget#past {{ font-size: {META}pt; color: {MUTED}; }}
-QListWidget#past::item {{ padding: 3px 8px; }}
+QListWidget#past::item {{ padding: 0 8px; }}   /* vertical room is the row widget's own margin */
 QListWidget#past::item:selected {{ color: {TEXT}; }}
+QLabel#pastaction {{ font-size: {META}pt; background: transparent; }}
+QLabel#pastmeta {{ color: {MUTED}; font-size: {META}pt; background: transparent; }}
 
 QPushButton {{
     background: {RAISED}; border: 1px solid {LINE}; border-radius: 10px; padding: 8px 14px;
@@ -145,6 +147,13 @@ QLabel#flow {{ color: {FLOW}; font-weight: 600; }}
 QProgressBar {{ background: {RAISED}; border: none; border-radius: 2px; max-height: 4px; }}
 QProgressBar::chunk {{ background: {POLLEN}; border-radius: 2px; }}
 QFrame#card {{ border: 1px solid {LINE}; border-radius: 14px; }}
+QLabel#miniclock {{ font-size: {PROMPT + 4}pt; font-weight: 700; color: {POLLEN}; }}
+QLabel#ministep {{ font-size: {META}pt; }}
+QPushButton#shrink {{
+    background: transparent; border: none; border-radius: 8px; color: {MUTED};
+    font-size: {PROMPT}pt; padding: 0 8px; min-height: 26px;
+}}
+QPushButton#shrink:hover {{ color: {TEXT}; background: {RAISED}; }}
 """
 
 # Applied to the timer window itself when it enters flow. A widget's own sheet beats the app
@@ -152,9 +161,10 @@ QFrame#card {{ border: 1px solid {LINE}; border-radius: 14px; }}
 FLOW_QSS = f"""
 QWidget {{ background: {FLOW_INK}; }}
 QFrame#card {{ border: 1px solid {FLOW}; border-radius: 14px; }}
-QLabel#clock {{ color: {FLOW}; }}
+QLabel#clock, QLabel#miniclock {{ color: {FLOW}; }}
 QLabel#flow {{ color: {FLOW}; font-weight: 600; }}
 QPushButton {{ background: {FLOW_RAISED}; }}
+QPushButton#shrink {{ background: transparent; }}
 QPushButton#good {{ background: {LEAF}; }}
 QPushButton QLabel {{ background: transparent; }}
 QLineEdit {{ background: {FLOW_RAISED}; border: 1px solid {FLOW}; }}

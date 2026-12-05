@@ -33,7 +33,9 @@ It is a starting tool, not a to-do list. It counts starts, not completions.
    - Quiet hints: "Make it physical" for vague steps, "Split it" (Alt+S) for two actions in
      one. Alt+H if the step feels too big: it asks for half of it.
 3. **Enter starts the timer.** "Started ✓" straight away: that's the win. The small window
-   sits in the corner, always on top. N opens a notepad to offload things.
+   sits in the corner, always on top. N opens a notepad to offload things. **M** (or –) shrinks
+   it to a small strip with just the clock and your action; it opens up again at the beep, and
+   the next timer remembers the choice.
 4. **The beep.** The clock keeps counting while you choose (or ignore it):
    - **Keep going**: the window turns purple and counts up silently. That's flow, and it's
      counted as its own reward.
@@ -69,7 +71,7 @@ actions and any notes. It's for looking back, not managing: nothing in it edits 
 | Ctrl+, | settings (also the ⚙ in the picker's corner and the tray menu) |
 | Ctrl+H | history (also "History" next to the ⚙, and the tray menu) |
 | ⇧D / ⇧S | whole task done / stop (⇧S is an alias for Esc). Not Ctrl+D/Ctrl+S: those mean close and save elsewhere and get pressed by reflex |
-| N · + · U | timer only (no text box there): note · another round (= and 2 work too) · undo |
+| N · M · + · U | timer only (no text box there): note · make small / big · another round (= and 2 work too) · undo |
 
 Stop is Esc, done needs Shift (⇧D), and the beep doesn't take your keyboard, so a stray key
 typed into another window can't end a session. Super+T brings a running timer forward.

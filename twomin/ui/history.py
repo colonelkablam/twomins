@@ -36,7 +36,7 @@ def _label(text: str, name: str, wrap: bool = True) -> QLabel:
 
 class History(QDialog):
     def __init__(self, store: Store, parent=None):
-        super().__init__(parent, Qt.Window | Qt.WindowStaysOnTopHint)
+        super().__init__(parent, Qt.Window)   # ordinary window: only the timer (and picker) stay on top
         self.setWindowTitle("twomins history")
         self.resize(860, 560)
         self.store = store

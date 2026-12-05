@@ -90,7 +90,7 @@ twomin/
 │   └── store.py     # SQLite + MIGRATIONS (PRAGMA user_version); short list, search, let_go
 ├── ui/
 │   ├── popup.py     # PickPage → ShrinkPage; emits start(task_id, title, steps)
-│   ├── mini.py      # on-top timer: RUN (countdown / focus count-up) → FINISH → UNDO
+│   ├── mini.py      # on-top timer: RUN (countdown / focus count-up) → FINISH → UNDO; COMPACT strip
 │   ├── switch.py    # Switch: a QCheckBox painted as a sliding on/off pill
 │   ├── settings.py  # Settings: where things are (+ sizes, Open), version + update, backups
 │   │                #   (Restore), reset all data, uninstall. Scrolls when the screen is short
@@ -118,6 +118,9 @@ beyond what's passed in. Styling only in `ui/style.py`.
   The hotkey launches a **new process**, which shows the popup itself (new processes get
   keyboard focus reliably on GNOME), hands `start` to the instance, then exits. If a timer
   is running, the hotkey just raises it.
+- **On top:** only the timer and the picker (short-lived; on top so a hotkey or tray open lands
+  over your work). Settings, History and About are ordinary windows, raised and activated when
+  opened.
 - **Wayland**: the app sets `QT_QPA_PLATFORM=xcb` (XWayland) automatically, because GNOME
   ignores always-on-top for native Wayland clients. `TWOMIN_NATIVE_WAYLAND=1` disables this.
 - Data: `~/.local/share/twomin/twomin.db`. Config: `~/.config/twomin/config.toml` (`seconds = 120`).
@@ -133,6 +136,13 @@ beyond what's passed in. Styling only in `ui/style.py`.
   calm blue = stop (never red: stopping isn't failing), green = whole task done, purple = flow.
   Entering flow sets `FLOW_QSS` on the timer window so the whole window turns purple.
   `DANGER` (muted red) is used only for deleting data in Settings.
+- **Small timer** (`COMPACT` in `mini.py`): M, the – button or ⤢/a click toggle a 260 × ~45 strip
+  (clock, first action, thin bar) that keeps its bottom-right corner. The person's choice is held
+  by the instance (`Controller.prefer_compact`, like "At work", reset on restart): the next timer
+  goes small after the "Started ✓" flash. The beep and N open it up without changing the choice;
+  after keep going / another round / a note it goes back to what they chose. `_show()` sets
+  hidden pages to `Ignored` so the stack sizes to the current one, and sizes the strip from its
+  hint (top-level `adjustSize()` won't go under 100 px).
 - **Flow is a second reward:** `sessions.flow_seconds` (migration 2) records time in flow;
   `flows_since()` feeds "N starts · M flows this week" (tray, timer, notifications).
 - **Task → actions:** a task is the blurry pile; each session is one start holding the 1–3
@@ -193,7 +203,7 @@ One scheme across the app. Keep new keys inside it.
 | Ctrl+, | settings (also the ⚙ in the picker's corner and the tray menu) |
 | Ctrl+H | history (also "History" next to the ⚙, and the tray menu) |
 | ⇧D / ⇧S | whole task done / stop (⇧S is an alias for Esc). Not Ctrl+D/Ctrl+S: those mean close and save elsewhere and get pressed by reflex |
-| N · + · U | timer only (no text box there): note · another round (= and 2 work too) · undo |
+| N · M · + · U | timer only (no text box there): note · make small / big · another round (= and 2 work too) · undo |
 
 Single-letter keys are handled in `MiniTimer.keyPressEvent`, **not** with `QShortcut`.
 Otherwise typing in the notepad would trigger them. Ending a session (stop/done) needs **Shift**,

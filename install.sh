@@ -262,6 +262,9 @@ mac_app() {
   mac_icon "$tmp" "$MAC_APP/Contents/Resources" 2>/dev/null || note "(no icon: couldn't convert it; the app works without)"
   rm -rf "$tmp"
   touch "$MAC_APP"
+  # Spotlight indexes new apps in its own time (it can lag, e.g. when ~/Applications is new):
+  # ask for it now. Harmless if it's already indexed or indexing is off.
+  mdimport "$MAC_APP" 2>/dev/null || true
 }
 
 mac_login() {
