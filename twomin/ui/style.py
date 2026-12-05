@@ -145,6 +145,13 @@ QLabel#flow {{ color: {FLOW}; font-weight: 600; }}
 QProgressBar {{ background: {RAISED}; border: none; border-radius: 2px; max-height: 4px; }}
 QProgressBar::chunk {{ background: {POLLEN}; border-radius: 2px; }}
 QFrame#card {{ border: 1px solid {LINE}; border-radius: 14px; }}
+QLabel#miniclock {{ font-size: {PROMPT + 4}pt; font-weight: 700; color: {POLLEN}; }}
+QLabel#ministep {{ font-size: {META}pt; }}
+QPushButton#shrink {{
+    background: transparent; border: none; border-radius: 8px; color: {MUTED};
+    font-size: {PROMPT}pt; padding: 0 8px; min-height: 26px;
+}}
+QPushButton#shrink:hover {{ color: {TEXT}; background: {RAISED}; }}
 """
 
 # Applied to the timer window itself when it enters flow. A widget's own sheet beats the app
@@ -152,9 +159,10 @@ QFrame#card {{ border: 1px solid {LINE}; border-radius: 14px; }}
 FLOW_QSS = f"""
 QWidget {{ background: {FLOW_INK}; }}
 QFrame#card {{ border: 1px solid {FLOW}; border-radius: 14px; }}
-QLabel#clock {{ color: {FLOW}; }}
+QLabel#clock, QLabel#miniclock {{ color: {FLOW}; }}
 QLabel#flow {{ color: {FLOW}; font-weight: 600; }}
 QPushButton {{ background: {FLOW_RAISED}; }}
+QPushButton#shrink {{ background: transparent; }}
 QPushButton#good {{ background: {LEAF}; }}
 QPushButton QLabel {{ background: transparent; }}
 QLineEdit {{ background: {FLOW_RAISED}; border: 1px solid {FLOW}; }}

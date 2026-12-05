@@ -5,6 +5,9 @@ Views (one QStackedWidget):
   FINISH  after the beep: time keeps counting while you choose (or ignore it)
           keep going / +2 min / stop / whole task done
   UNDO    a few seconds after "done", so a stray press can be taken back
+  COMPACT the running timer as a small strip in the corner (M, the – button): clock, the
+          action, a thin bar. It opens up by itself at the beep, where you choose; after
+          "keep going" or another round it goes small again if you'd made it small
 
 Stop and done need Shift (⇧S, ⇧D): the timer pops up at the beep, and a plain letter typed
 into another window must never end a session by accident.
@@ -14,7 +17,7 @@ from __future__ import annotations
 from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, Qt, QTimer, Signal
 from PySide6.QtGui import QFontMetrics, QGuiApplication
 from PySide6.QtWidgets import (
-    QGraphicsOpacityEffect,
+    QGraphicsOpacityEffect, QSizePolicy,
     QFrame, QHBoxLayout, QLabel, QLineEdit, QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
@@ -23,7 +26,8 @@ from ..core.models import DONE, EARLY, STOPPED
 from ..core.timer import Countdown
 from .style import FLOW_QSS, keys
 
-RUN, FINISH, UNDO = 0, 1, 2
+RUN, FINISH, UNDO, COMPACT = 0, 1, 2, 3
+FULL_W, COMPACT_W = 340, 260
 UNDO_MS = 5000
 FLASH_MS = 1800
 
@@ -62,13 +66,16 @@ class MiniTimer(QWidget):
     beeped = Signal()
     note = Signal(str)
     finished = Signal(str, float, int, float)  # outcome, seconds, extra rounds/flow, flow seconds
+    compact_changed = Signal(bool)             # the person made it small / big: remembered
 
     def __init__(self, title: str, steps: list[str], seconds: int = 120,
-                 week: str = "1 start this week"):
+                 week: str = "1 start this week", compact: bool = False):
         super().__init__(None, Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
         self.setWindowTitle("twomins timer")
         self.setAttribute(Qt.WA_DeleteOnClose)
-        self.setFixedWidth(340)
+        self.setFixedWidth(FULL_W)
+        self.prefer_compact = compact    # what the person last chose; the beep doesn't change it
+        self._press: QPoint | None = None
         self.clock = Countdown(seconds)
         self.round_seconds = seconds
         self.focus_mode = False          # after "keep going": flow. Count up, never beep again
@@ -83,7 +90,9 @@ class MiniTimer(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(card)
         self.stack = QStackedWidget()
-        QVBoxLayout(card).addWidget(self.stack)
+        self.card_lay = QVBoxLayout(card)
+        self.card_lay.addWidget(self.stack)
+        self._full_margins = self.card_lay.contentsMargins()
 
         # --- RUN: countdown, or silent count-up in focus mode
         run = QWidget()
@@ -97,7 +106,15 @@ class MiniTimer(QWidget):
         self.head.setFixedHeight(self.head.sizeHint().height())
         self._fade = QGraphicsOpacityEffect(self.head, opacity=1.0)
         self.head.setGraphicsEffect(self._fade)
-        rl.addWidget(self.head)
+        shrink = QPushButton("–", objectName="shrink")
+        shrink.setFocusPolicy(Qt.NoFocus)
+        shrink.setToolTip("Make it small (M)")
+        shrink.clicked.connect(lambda: self._set_compact(True))
+        top = QHBoxLayout()
+        top.addWidget(self.head, 1)
+        top.addWidget(shrink, 0, Qt.AlignTop)
+        rl.addLayout(top)
+        self.step = steps[0]
         rl.addWidget(_lab(steps[0], "step"))
         if len(steps) > 1:
             rl.addWidget(_lab("then: " + "  →  ".join(steps[1:]), "muted"))
@@ -118,7 +135,7 @@ class MiniTimer(QWidget):
         rl.addWidget(self.saved)
         rl.addWidget(_btn("Stop for now ✓", "stop", self._stop, "Esc"))
         rl.addWidget(_btn("Whole task done ✓", "good", self._done, "⇧D"))
-        rl.addWidget(_lab(keys(("N", "note"), ("drag", "move"), ("⇧S", "also stops")), "keys"))
+        rl.addWidget(_lab(keys(("N", "note"), ("M", "make small"), ("⇧S", "also stops")), "keys"))
         self.week_lab = _lab(week, "meta")
         rl.addWidget(self.week_lab)
 
@@ -157,7 +174,30 @@ class MiniTimer(QWidget):
         self.undo_timer = QTimer(self, singleShot=True, interval=UNDO_MS,
                                  timeout=lambda: self._finish(DONE))
 
-        for w in (run, fin, und):
+        # --- COMPACT: the running timer, small, in its corner
+        cmp = QWidget()
+        cl = QVBoxLayout(cmp)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(2)
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        self.c_clock = QLabel(objectName="miniclock")
+        self.c_step = QLabel(objectName="ministep")
+        self.c_step.setToolTip(steps[0])
+        self.c_step.setMinimumWidth(10)
+        self.c_step.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        grow = QPushButton("⤢", objectName="shrink")
+        grow.setFocusPolicy(Qt.NoFocus)
+        grow.setToolTip("Make it big (M, or click)")
+        grow.clicked.connect(lambda: self._set_compact(False))
+        row.addWidget(self.c_clock)
+        row.addWidget(self.c_step, 1)
+        row.addWidget(grow)
+        cl.addLayout(row)
+        self.c_bar = QProgressBar(textVisible=False, maximum=1000)
+        cl.addWidget(self.c_bar)
+
+        for w in (run, fin, und, cmp):
             self.stack.addWidget(w)
         self.setFocusPolicy(Qt.StrongFocus)
         self.ticker = QTimer(self, interval=200, timeout=self._tick)
@@ -168,7 +208,9 @@ class MiniTimer(QWidget):
         self.ticker.start()
         self._tick()
         QTimer.singleShot(FLASH_MS, self, self._swap_head)    # context: safe if closed first
-        self._resize()
+        if self.prefer_compact:                  # after "Started ✓" has had its moment
+            QTimer.singleShot(FLASH_MS, self, lambda: self._settle())
+        self._show(RUN)
         geo = QGuiApplication.primaryScreen().availableGeometry()
         self.move(geo.right() - self.width() - 24, geo.bottom() - self.height() - 24)
         self.show()
@@ -181,11 +223,7 @@ class MiniTimer(QWidget):
         self.activateWindow()
 
     def _resize(self) -> None:
-        # Keep the bottom edge where it is, so the window grows/shrinks upwards in its corner.
-        bottom = self.geometry().bottom() if self.isVisible() else None
-        self.adjustSize()
-        if bottom is not None:
-            self.move(self.x(), bottom - self.height() + 1)
+        self._show(self.stack.currentIndex())
 
     def _swap_head(self) -> None:
         """Fade "Started ✓" out and the task name in, in the same slot (no resize)."""
@@ -213,20 +251,58 @@ class MiniTimer(QWidget):
             self.over_lab.setText(f"{Countdown.fmt(self.clock.elapsed())} so far · still counting")
             return
         if self.focus_mode:
-            self.time_lab.setText(Countdown.fmt(self.clock.elapsed()))
+            for lab in (self.time_lab, self.c_clock):
+                lab.setText(Countdown.fmt(self.clock.elapsed()))
             return
-        self.time_lab.setText(Countdown.fmt(self.clock.remaining()))
-        self.bar.setValue(int(self.clock.fraction_left() * 1000))
+        for lab in (self.time_lab, self.c_clock):
+            lab.setText(Countdown.fmt(self.clock.remaining()))
+        for bar in (self.bar, self.c_bar):
+            bar.setValue(int(self.clock.fraction_left() * 1000))
         if self.clock.finished() and not self._beeped:
             self._beeped = True
-            self._show(FINISH)
+            self._show(FINISH)                  # opens up from small too: this is where you choose
             self._tick()
             self.raise_()          # visible, but don't steal focus from what you're typing in
             self.beeped.emit()
 
     def _show(self, view: int) -> None:
+        """Switch view and fit the window to it, keeping its bottom-right corner in place, so
+        it grows and shrinks in its corner. Hidden views mustn't count towards the size."""
+        geo = self.geometry() if self.isVisible() else None
+        for i in range(self.stack.count()):
+            pol = QSizePolicy.Preferred if i == view else QSizePolicy.Ignored
+            self.stack.widget(i).setSizePolicy(pol, pol)
+        self.setFixedWidth(COMPACT_W if view == COMPACT else FULL_W)
+        self.c_bar.setVisible(not self.focus_mode)          # before sizing: flow has no bar
+        if view == COMPACT:
+            self.card_lay.setContentsMargins(10, 4, 6, 6)
+        else:
+            self.card_lay.setContentsMargins(self._full_margins)
         self.stack.setCurrentIndex(view)
-        self._resize()
+        if view == COMPACT:            # adjustSize() won't make a window shorter than 100 px
+            self.resize(COMPACT_W, self.sizeHint().height())
+        else:
+            self.adjustSize()
+        if view == COMPACT:
+            self.c_step.setText(QFontMetrics(self.c_step.font()).elidedText(
+                self.step, Qt.ElideRight, max(40, self.c_step.width() - 4)))
+        if geo is not None:
+            self.move(geo.right() - self.width() + 1, geo.bottom() - self.height() + 1)
+
+    def _set_compact(self, on: bool) -> None:
+        """The person's choice (M, –, ⤢, a click): remembered for the next timer too."""
+        if self.stack.currentIndex() not in (RUN, COMPACT) or self.pad.isVisible():
+            return
+        self.prefer_compact = on
+        self.compact_changed.emit(on)
+        self._show(COMPACT if on else RUN)
+        self._tick()
+
+    def _settle(self) -> None:
+        """Back to the running view the person prefers (after a round, a note, flow)."""
+        if self.stack.currentIndex() in (RUN, COMPACT) and not self.pad.isVisible():
+            self._show(COMPACT if self.prefer_compact else RUN)
+            self._tick()
 
     # ---- keys (single letters live here, not in QShortcut, so the notepad can type them)
     def keyPressEvent(self, e):
@@ -246,8 +322,10 @@ class MiniTimer(QWidget):
             self._done()
         elif shift and k == Qt.Key_S:
             self._stop()
-        elif view == RUN and k == Qt.Key_N:
+        elif view in (RUN, COMPACT) and k == Qt.Key_N:
             self._open_pad()
+        elif view in (RUN, COMPACT) and k == Qt.Key_M:
+            self._set_compact(view == RUN)
         elif view == FINISH and enter:
             self._keep_going()
         elif view == FINISH and k in (Qt.Key_2, Qt.Key_Plus, Qt.Key_Equal):
@@ -264,6 +342,7 @@ class MiniTimer(QWidget):
         self.bar.hide()
         self.flow_lab.show()
         self._show(RUN)
+        self._settle()
         self.setFocus()
         self._tick()
 
@@ -272,11 +351,12 @@ class MiniTimer(QWidget):
         self.clock.extend(self.round_seconds)
         self._beeped = False
         self._show(RUN)
+        self._settle()
         self.setFocus()
         self._tick()
 
     def _stop(self) -> None:
-        early = (self.stack.currentIndex() == RUN and not self.focus_mode
+        early = (self.stack.currentIndex() in (RUN, COMPACT) and not self.focus_mode
                  and not self._beeped and self.clock.extensions == 0)
         self._finish(EARLY if early else STOPPED)
 
@@ -284,6 +364,7 @@ class MiniTimer(QWidget):
         if self.pad.isVisible():
             self.pad.clear()
             self.pad.hide()
+            self._settle()
             self._resize()
             self.setFocus()
         else:
@@ -305,8 +386,8 @@ class MiniTimer(QWidget):
         self._tick()
 
     def _open_pad(self) -> None:
-        self.pad.show()
-        self._resize()
+        self.pad.show()                         # opens up from small: there's typing to do
+        self._show(RUN)
         self.pad.setFocus()
 
     def _save_note(self) -> None:
@@ -316,6 +397,7 @@ class MiniTimer(QWidget):
             self.saved.setText(f"saved: {text}")
         self.pad.clear()
         self.pad.hide()
+        self._settle()
         self._resize()
         self.setFocus()
 
@@ -339,11 +421,16 @@ class MiniTimer(QWidget):
     # ---- frameless drag
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
-            self._drag = e.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            self._press = e.globalPosition().toPoint()
+            self._drag = self._press - self.frameGeometry().topLeft()
 
     def mouseMoveEvent(self, e):
         if self._drag is not None:
             self.move(e.globalPosition().toPoint() - self._drag)
 
     def mouseReleaseEvent(self, e):
-        self._drag = None
+        moved = (self._press is not None
+                 and (e.globalPosition().toPoint() - self._press).manhattanLength() > 4)
+        self._drag = self._press = None
+        if not moved and self.stack.currentIndex() == COMPACT:
+            QTimer.singleShot(0, lambda: self._set_compact(False))     # a click opens it up

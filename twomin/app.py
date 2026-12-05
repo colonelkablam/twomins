@@ -31,6 +31,7 @@ class Controller(QObject):
         # another process flips it.
         self.at_work = False
         self.sync_work = None
+        self.prefer_compact = False   # small timer: the last choice, held like "At work"
         self.tray = self._make_tray() if tray else None
         self._refresh_stats()
         if macos.IS_MAC and (tray or resident):
@@ -108,7 +109,9 @@ class Controller(QObject):
         if self.busy:
             return self.mini.bring_forward()
         self.session_id = self.store.start_session(task_id, steps).id
-        self.mini = MiniTimer(title, steps, self.seconds, week=week_text(self.store))
+        self.mini = MiniTimer(title, steps, self.seconds, week=week_text(self.store),
+                              compact=self.prefer_compact)
+        self.mini.compact_changed.connect(lambda on: setattr(self, "prefer_compact", on))
         self._refresh_stats()
         self.mini.note.connect(lambda text: self.store.add_note(task_id, self.session_id, text))
         self.mini.beeped.connect(self._beep)
