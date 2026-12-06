@@ -69,7 +69,7 @@ actions and any notes. It's for looking back, not managing: nothing in it edits 
 | Esc | one step back or cancel: close · back · cancel a rename · **stop the timer** (shown on the Stop button) · undo "done" |
 | ↓↑ | move through a list (picker tasks, earlier actions) |
 | F2 | rename the highlighted thing (task, or earlier action) |
-| ⇧Del | hide the highlighted thing: "let go" a task, hide an earlier action. Nothing is deleted. Like Shift+Del removing a browser suggestion; only while an action is unedited |
+| ⇧Del (⇧⌫ on a Mac) | hide the highlighted thing: "let go" a task, hide an earlier action. Nothing is deleted. Like Shift+Del removing a browser suggestion; only while an action is unedited. Plain Delete on a task just says "⇧Del lets it go." until the next key |
 | Alt+H / Alt+S | step tools: half it / split two actions |
 | Alt+W / Alt+A | work switch for what's in front of you: "At work" in the picker, the task's Personal/Work chip on the actions screen / see all (this popup only) |
 | Ctrl+R | pick a task for me |
@@ -83,7 +83,7 @@ typed into another window can't end a session. Super+T brings a running timer fo
 
 **On a Mac:** Ctrl means the **Control** key, not ⌘, so the keys are the same as on Linux and
 don't clash with macOS's own (⌘H hides an app). ⌘, also opens Settings. Alt is **Option**.
-F2 is fn+F2 and ⇧Del is fn+⇧+Delete on a laptop keyboard.
+F2 is fn+F2. ⇧Del is ⇧⌫ (Shift + the delete key); the hints say so.
 
 ## Install
 
