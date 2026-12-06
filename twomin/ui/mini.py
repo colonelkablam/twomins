@@ -58,8 +58,24 @@ def _btn(text: str, name: str = "", slot=None, key: str = "") -> QPushButton:
     row.addWidget(label)
     row.addStretch(1)
     row.addWidget(cap, 0, Qt.AlignVCenter)
-    b.setMinimumHeight(QPushButton("Xg").sizeHint().height() + 4)
+    b.setMinimumHeight(QPushButton("Xg").sizeHint().height())
     return b
+
+
+def _ending_buttons(lay: QVBoxLayout, stop, done) -> None:
+    """Stop (filled calm blue: the normal way out) and whole task finished (quiet green: rare).
+    Each says what it ends, so finishing the *action* isn't mistaken for finishing the task."""
+    for text, name, slot, key, note in (
+            ("Stop for now ✓", "stop", stop, "Esc", "The task stays for next time."),
+            ("Whole task finished ✓", "good", done, "⇧D", "Takes it off your list.")):
+        pair = QVBoxLayout()                     # the note hugs its own button, not the next one
+        pair.setSpacing(1)
+        pair.addWidget(_btn(text, name, slot, key))
+        hint = _lab(note, "btnnote")
+        hint.setAlignment(Qt.AlignCenter)
+        pair.addWidget(hint)
+        lay.addLayout(pair)
+        lay.addSpacing(4)
 
 
 class MiniTimer(QWidget):
@@ -92,12 +108,14 @@ class MiniTimer(QWidget):
         self.stack = QStackedWidget()
         self.card_lay = QVBoxLayout(card)
         self.card_lay.addWidget(self.stack)
+        self.card_lay.setContentsMargins(8, 6, 8, 6)
         self._full_margins = self.card_lay.contentsMargins()
 
         # --- RUN: countdown, or silent count-up in focus mode
         run = QWidget()
         rl = QVBoxLayout(run)
         rl.setContentsMargins(4, 2, 4, 2)
+        rl.setSpacing(4)
         # Header slot: "Started ✓" (the win is pressing Enter), then the task name fades into the
         # same fixed-height line, so the window never changes size. Names only, no labels.
         self.title = title
@@ -127,21 +145,24 @@ class MiniTimer(QWidget):
         rl.addWidget(self.flow_lab)
         self.bar = QProgressBar(textVisible=False, maximum=1000)
         rl.addWidget(self.bar)
-        self.pad = QLineEdit(placeholderText="Offload it here, Enter to save")
+        rl.addSpacing(6)
+        self.pad = QLineEdit(placeholderText="Add note here, Enter to save")
         self.pad.hide()
         self.pad.returnPressed.connect(self._save_note)
         rl.addWidget(self.pad)
         self.saved = _lab("", "hint")
+        self.saved.hide()                         # only takes room once a note is saved
         rl.addWidget(self.saved)
-        rl.addWidget(_btn("Stop for now ✓", "stop", self._stop, "Esc"))
-        rl.addWidget(_btn("Whole task done ✓", "good", self._done, "⇧D"))
+        _ending_buttons(rl, self._stop, self._done)
         rl.addWidget(_lab(keys(("N", "note"), ("M", "make small"), ("⇧S", "also stops")), "keys"))
         self.week_lab = _lab(week, "meta")
+        rl.addSpacing(2)
         rl.addWidget(self.week_lab)
 
         # --- FINISH: after the beep. The clock keeps counting here.
         fin = QWidget()
         fl = QVBoxLayout(fin)
+        fl.setSpacing(4)
         # Context first, as on the running timer: you may have been away when it beeped.
         ctx = _lab(title, "task", wrap=False)
         ctx.setToolTip(title)
@@ -160,15 +181,14 @@ class MiniTimer(QWidget):
         fl.addWidget(_btn("✦ Keep going", "flow", self._keep_going, "⏎"))
         rnd = f"{seconds // 60} min" if seconds % 60 == 0 else Countdown.fmt(seconds)
         fl.addWidget(_btn(f"+{rnd}", "round", self._another_round, "+"))
-        fl.addWidget(_btn("Stop for now ✓", "stop", self._stop, "Esc"))
-        fl.addWidget(_btn("Whole task done ✓", "good", self._done, "⇧D"))
+        _ending_buttons(fl, self._stop, self._done)
         fl.addWidget(_lab(keys(("⏎", "keep going, no more beeps"), ("+", "another round")), "keys"))
 
         # --- UNDO: a short grace period after "done"
         und = QWidget()
         ul = QVBoxLayout(und)
         ul.addWidget(_lab("Started and finished ✓", "win"))
-        ul.addWidget(_lab(f"Whole task done. {week}.", "muted"))
+        ul.addWidget(_lab(f"Whole task finished. {week}.", "muted"))
         ul.addWidget(_btn("Undo", slot=self._undo, key="U"))
         ul.addWidget(_lab(keys(("U or Esc", "undo"), ("⏎", "close now")) + "&nbsp;&nbsp;&nbsp;&nbsp;closes in a moment", "keys"))
         self.undo_timer = QTimer(self, singleShot=True, interval=UNDO_MS,
@@ -279,15 +299,30 @@ class MiniTimer(QWidget):
         else:
             self.card_lay.setContentsMargins(self._full_margins)
         self.stack.setCurrentIndex(view)
-        if view == COMPACT:            # adjustSize() won't make a window shorter than 100 px
-            self.resize(COMPACT_W, self.sizeHint().height())
-        else:
-            self.adjustSize()
+        # Height from this view alone. The stack's own height-for-width counts every view,
+        # hidden ones included, so the running timer came out as tall as the finish screen
+        # (and adjustSize() won't go under 100 px for the small strip).
+        self.ensurePolished()                  # styled fonts, or the first measure is wrong
+        page, m = self.stack.widget(view), self.card_lay.contentsMargins()
+        inner = self.width() - m.left() - m.right() - 2       # 2: the card's border
+        h = page.heightForWidth(inner) if page.hasHeightForWidth() else -1
+        self.setFixedHeight((h if h > 0 else page.sizeHint().height()) + m.top() + m.bottom() + 2)
         if view == COMPACT:
             self.c_step.setText(QFontMetrics(self.c_step.font()).elidedText(
                 self.step, Qt.ElideRight, max(40, self.c_step.width() - 4)))
         if geo is not None:
             self.move(geo.right() - self.width() + 1, geo.bottom() - self.height() + 1)
+            self._keep_on_screen()
+
+    def _keep_on_screen(self) -> None:
+        """Growing upwards from its corner can push the top off-screen if the timer was
+        dragged high up: nudge it back inside the screen it's on."""
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        area = screen.availableGeometry()
+        x = min(max(self.x(), area.left()), area.right() - self.width() + 1)
+        y = min(max(self.y(), area.top()), area.bottom() - self.height() + 1)
+        if (x, y) != (self.x(), self.y()):
+            self.move(x, y)
 
     def _set_compact(self, on: bool) -> None:
         """The person's choice (M, –, ⤢, a click): remembered for the next timer too."""
@@ -395,6 +430,7 @@ class MiniTimer(QWidget):
         if text:
             self.note.emit(text)
             self.saved.setText(f"saved: {text}")
+            self.saved.show()
         self.pad.clear()
         self.pad.hide()
         self._settle()

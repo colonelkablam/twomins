@@ -7,8 +7,8 @@ from __future__ import annotations
 import random
 from datetime import datetime
 
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QFontMetrics, QIcon, QKeySequence, QShortcut
+from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QMenu, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
     QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
@@ -19,7 +19,8 @@ from ..core.models import Task
 from ..core.steps import is_vague, split_step
 from ..core.store import Store
 from .shortcut import IS_MAC, ctrl
-from .style import ACCENT, FLOW, GEAR_SVG, LEAF, keys
+from .menu import add_items, quit_everywhere
+from .style import ACCENT, FLOW, LEAF, MUTED, keys
 from .switch import Switch
 
 
@@ -86,25 +87,28 @@ class PickPage(QWidget):
         self.all_box = _toggle("See all", "Alt+A", False, self._set_all)
         self.side = _label("", "section")
 
-        self.edit = QLineEdit(placeholderText="Write it how it sounds in your head. Messy is fine.",
+        self.edit = QLineEdit(placeholderText="Type it however it comes to you.",
                               objectName="ask")
         self.list = QListWidget()
         self.list.setFocusPolicy(Qt.StrongFocus)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.week = _score()
         self.older = _label("", "meta")
         self.empty = _label("", "empty")
         self.empty.setTextFormat(Qt.RichText)
         self.empty.setAlignment(Qt.AlignCenter)
+        self.empty.setTextInteractionFlags(Qt.LinksAccessibleByMouse)   # mouse only: keys stay in the box
+        self.empty.linkActivated.connect(lambda _: self._how_to())
         self.status = _label("", "meta")
         footer = _label(keys(("⏎", "choose"), ("Ctrl+R", "pick for me"), ("Ctrl+H", "history"),
                              ("Esc", "close")), "keys")
         footer.setTextFormat(Qt.RichText)
-        gear = QPushButton(objectName="gear")
-        gear.setIcon(QIcon(str(GEAR_SVG)))
-        gear.setIconSize(QSize(18, 18))
-        gear.setFocusPolicy(Qt.NoFocus)
-        gear.setToolTip("Settings (Ctrl+,)")
-        gear.clicked.connect(self._open_settings)
+        # ⋯ opens the same menu as the tray icon: the tray can be missing (GNOME without the
+        # extension) or hidden (behind a Mac's notch), and this popup is always seen.
+        more = QPushButton("⋯", objectName="menu")
+        more.setFocusPolicy(Qt.NoFocus)
+        more.setToolTip("Menu: history, how to use, settings, about")
+        more.clicked.connect(lambda: self._menu(more))
         past = QPushButton("History", objectName="quiet")
         past.setFocusPolicy(Qt.NoFocus)
         past.setToolTip("Everything you've started (Ctrl+H)")
@@ -112,7 +116,7 @@ class PickPage(QWidget):
 
         lay = QVBoxLayout(self)
         lay.setSpacing(10)
-        lay.addLayout(_headed(_label("What are you avoiding?", "hero"), self.week))
+        lay.addLayout(_headed(_label("What task are you avoiding?", "hero"), self.week))
         lay.addWidget(self.edit)
         toggles = QHBoxLayout()
         toggles.setSpacing(18)
@@ -129,7 +133,7 @@ class PickPage(QWidget):
         bottom = QHBoxLayout()
         bottom.addWidget(footer, 1)
         bottom.addWidget(past)
-        bottom.addWidget(gear)                     # settings: in the corner, out of the way
+        bottom.addWidget(more)                     # the menu: in the corner, out of the way
         lay.addLayout(bottom)
 
         self.edit.textChanged.connect(self._filter)
@@ -169,13 +173,14 @@ class PickPage(QWidget):
             rl = QVBoxLayout(row)
             rl.setContentsMargins(12, 8, 12, 8)
             rl.setSpacing(2)
-            rl.addWidget(_label(t.title, "rowtitle", wrap=False))
+            rl.addWidget(_Elided(t.title, "rowtitle"))      # a long title ends in "…"
             other = "   (work)" if t.work else "   (personal)"
-            rl.addWidget(_label(_task_line(t) + (other if self.see_all and t.work != self.at_work
-                                                  else ""), "rowmeta", wrap=False))
+            rl.addWidget(_Elided(_task_line(t) + (other if self.see_all and t.work != self.at_work
+                                                  else ""), "rowmeta"))
+            row.ensurePolished()
             it = QListWidgetItem()
             it.setData(Qt.UserRole, t)
-            it.setSizeHint(row.sizeHint())
+            it.setSizeHint(QSize(0, row.sizeHint().height()))   # width: the list's, never wider
             self.list.addItem(it)
             self.list.setItemWidget(it, row)
         if self.list.count():
@@ -193,7 +198,8 @@ class PickPage(QWidget):
                      if self._side() is not None else 0)
             where = f"<br>{_plural(other, 'task')} {'personal' if self.at_work else 'at work'}: Alt+W" \
                 if other else ""
-            self.empty.setText(f"Nothing waiting to start.<br>Type the next thing above.{where}")
+            self.empty.setText(f"Nothing waiting to start.<br>Type the next thing above.{where}"
+                               f'<br><br><a href="how" style="color:{MUTED}">How it works</a>')
 
     def _open_settings(self) -> None:
         from .settings import Settings
@@ -205,6 +211,26 @@ class PickPage(QWidget):
         from .history import History
         self._history = History(self.store, self.window())
         self._history.open()
+
+    def _open_page(self, page) -> None:
+        self._page = page                          # How to use / About: read-only
+        page.open()
+
+    def _how_to(self) -> None:
+        from .about import HowTo
+        self._open_page(HowTo(self.window()))
+
+    def _about(self) -> None:
+        from .about import About
+        self._open_page(About(self.window()))
+
+    def _menu(self, button: QPushButton) -> None:
+        menu = QMenu(self)
+        add_items(menu, history=self._open_history, how_to=self._how_to,
+                  settings=self._open_settings, about=self._about, quit_=quit_everywhere)
+        # Opens upwards from the corner button; the action runs after the menu has closed.
+        menu.exec(button.mapToGlobal(button.rect().topRight())
+                  - QPoint(menu.sizeHint().width(), menu.sizeHint().height()))
 
     def _side(self) -> bool | None:
         return None if self.see_all else self.at_work
@@ -313,7 +339,52 @@ def _dur(seconds: int | float) -> str:
     return f"{m} min" if m < 60 else f"{m // 60} h {m % 60:02d} min"
 
 
-STEP_HINT = "e.g. open laptop, search “car service near me”"
+STEP_HINT = "e.g. find the vet’s number in my phone"
+
+
+class _Title(QLabel):
+    """The task's name as the hero: wraps onto a second line, then ends in "…". Click it (or
+    ⇧Tab to it) and it turns into the edit box; `opened` says how focus arrived."""
+    opened = Signal(object)                      # Qt.FocusReason
+    LINES = 2
+
+    def __init__(self):
+        super().__init__(objectName="tasktitle")
+        self._full = ""
+        self.setWordWrap(True)
+        self.setIndent(0)                        # Qt indents bordered labels by half an "x"
+        self.setFocusPolicy(Qt.StrongFocus)      # in the tab chain, like the box it stands for
+        self.setCursor(Qt.IBeamCursor)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
+    def set_title(self, title: str) -> None:
+        self._full = title
+        self.setToolTip(f"{title}\nClick to rename this task")
+        self._fit()
+
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        self._fit()
+
+    def focusInEvent(self, e) -> None:
+        super().focusInEvent(e)
+        self.opened.emit(e.reason())
+
+    def _fit(self) -> None:
+        fm = self.fontMetrics()
+        room = self.contentsRect().width()
+        if room <= 0:
+            return
+        fits = lambda t: (fm.boundingRect(QRect(0, 0, room, 10000), Qt.TextWordWrap, t).height()
+                          <= self.LINES * fm.lineSpacing() + 2)
+        text, words = self._full, self._full.split()
+        while not fits(text) and len(words) > 1:  # drop whole words, then "…"
+            words.pop()
+            text = " ".join(words).rstrip(",.;:-–") + "…"
+        if not fits(text):                        # one very long word
+            text = fm.elidedText(self._full, Qt.ElideRight, room * self.LINES)
+        if text != self.text():
+            self.setText(text)
 
 
 class _Elided(QLabel):
@@ -343,11 +414,14 @@ class ShrinkPage(QWidget):
         self.step3 = QLineEdit(placeholderText="then… (optional)", objectName="optional")
         # The task title is editable in place: click it (or ⇧Tab from the step box).
         self.task: Task | None = None
+        self.title_lab = _Title()
+        self.title_lab.opened.connect(
+            lambda why: QTimer.singleShot(0, lambda: self._open_title(why != Qt.MouseFocusReason)))
         self.title_edit = QLineEdit(objectName="tasktitle")
-        self.title_edit.setToolTip("Click to rename this task")
+        self.title_edit.hide()                        # shown only while renaming
         self.title_edit.returnPressed.connect(self.step1.setFocus)   # Enter here never starts
         self.title_edit.editingFinished.connect(self._rename)
-        self.title_edit.installEventFilter(self)     # full title while editing, "…" otherwise
+        self.title_edit.installEventFilter(self)     # back to the label when focus leaves
         self._title_open = False                      # set on focus-in; only then can it rename
         self.start_label = f"Start {seconds // 60}:{seconds % 60:02d}  ▶"
         start = QPushButton(self.start_label, objectName="primary")
@@ -381,11 +455,17 @@ class ShrinkPage(QWidget):
         self.work_chip.setFocusPolicy(Qt.NoFocus)
         self.work_chip.setToolTip("Personal or work task. Click or Alt+W to switch")
         self.work_chip.toggled.connect(self._set_task_work)
-        head = _headed(self.title_edit, self.tally)
+        title = QWidget()
+        title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        tl = QVBoxLayout(title)
+        tl.setContentsMargins(0, 0, 0, 0)
+        tl.addWidget(self.title_lab)
+        tl.addWidget(self.title_edit)
+        head = _headed(title, self.tally)
         head.insertWidget(1, self.work_chip, 0, Qt.AlignBottom)
         lay.addLayout(head)                                       # the task is the hero here
         lay.addSpacing(10)
-        lay.addWidget(_label("What's the smallest next physical action?", "prompt"))
+        lay.addWidget(_label("What's the smallest physical action to move this forward?", "prompt"))
         lay.addWidget(_label("If it feels too small to count, you got it right.", "meta"))
         # ✂ Alt+H: when *you* feel the step is too big, halve it (transcript ch.7). Shortcut only:
         # the question above already asks for the smallest action; a button just repeated it.
@@ -431,7 +511,7 @@ class ShrinkPage(QWidget):
             e.installEventFilter(self)
         start.clicked.connect(lambda: QTimer.singleShot(0, self._go))
         back.clicked.connect(self.back)
-        QWidget.setTabOrder(self.title_edit, self.step1)   # ⇧Tab from step 1 → rename
+        QWidget.setTabOrder(self.title_lab, self.step1)    # ⇧Tab from step 1 → rename
         QWidget.setTabOrder(self.step1, self.step2)
         QWidget.setTabOrder(self.step2, self.step3)
         self.step1.textChanged.connect(self._check_step)
@@ -449,7 +529,7 @@ class ShrinkPage(QWidget):
         self.work_chip.setChecked(task.work)
         self.work_chip.setText("Work" if task.work else "Personal")
         self.work_chip.blockSignals(False)
-        self._elide_title()
+        self._close_title()
         for e in (self.step1, self.step2, self.step3):
             e.clear()
         self.cut_lab.hide()
@@ -471,15 +551,8 @@ class ShrinkPage(QWidget):
     # ---- ↑/↓ cycle through earlier steps for this task (like shell history)
     def eventFilter(self, obj, e):
         if obj is self.title_edit:
-            if e.type() == QEvent.FocusIn and self.task is not None:
-                self._title_open = True                    # the box now holds the full title
-                self.title_edit.setText(self.task.title)
-                if e.reason() != Qt.MouseFocusReason:
-                    self.title_edit.selectAll()
-            elif e.type() == QEvent.FocusOut:
-                QTimer.singleShot(0, self._elide_title)    # after editingFinished has renamed
-            elif e.type() == QEvent.Resize and not self.title_edit.hasFocus():
-                QTimer.singleShot(0, self._elide_title)
+            if e.type() == QEvent.FocusOut:
+                QTimer.singleShot(0, self._close_title)    # after editingFinished has renamed
             return super().eventFilter(obj, e)
         # ⇧Del hides the highlighted earlier action, but only while the boxes still show it
         # unedited; otherwise the key keeps its normal text-box meaning. Caught before QLineEdit.
@@ -529,16 +602,26 @@ class ShrinkPage(QWidget):
         box.setText(parts[1])
         self.step1.setFocus()
 
-    def _elide_title(self) -> None:
-        """A long title ends in "…" before the chip rather than being cut mid-word. The full
-        title is in the tooltip, and comes back the moment you click in to rename it."""
-        if self.task is None or self.title_edit.hasFocus():
+    def _open_title(self, select: bool = True) -> None:
+        """Swap the wrapped title for the edit box, holding the full title."""
+        if self.task is None:
             return
-        room = self.title_edit.width() - 12                # the box's own padding
-        self.title_edit.setText(QFontMetrics(self.title_edit.font()).elidedText(
-            self.task.title, Qt.ElideRight, max(60, room)))
-        self.title_edit.setCursorPosition(0)
-        self.title_edit.setToolTip(f"{self.task.title}\nClick to rename this task")
+        self._title_open = True                       # only an opened title can rename
+        self.title_edit.setText(self.task.title)
+        self.title_edit.show()
+        self.title_edit.setFocus()
+        self.title_lab.hide()
+        if select:
+            self.title_edit.selectAll()
+        else:
+            self.title_edit.end(False)
+
+    def _close_title(self) -> None:
+        if self.title_edit.hasFocus():
+            return
+        self.title_edit.hide()
+        self.title_lab.show()
+        self.title_lab.set_title(self.task.title if self.task else "")
 
     def _rename(self) -> None:
         new = self.title_edit.text().strip()
@@ -626,8 +709,7 @@ class ShrinkPage(QWidget):
             self.rename_task()
 
     def rename_task(self) -> None:
-        self.title_edit.setFocus()
-        self.title_edit.selectAll()
+        self._open_title(select=True)
 
     def _end_edit(self) -> None:
         self.editing = None

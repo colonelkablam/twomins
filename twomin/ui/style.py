@@ -32,7 +32,6 @@ BG, PANEL, FG, ACCENT, GOOD = INK, RAISED, TEXT, POLLEN, LEAF
 # ---- type: one family, one scale (pt)
 FONT = "Atkinson Hyperlegible Next"
 FONT_FILE = Path(__file__).parent.parent / "assets" / "AtkinsonHyperlegibleNext.ttf"
-GEAR_SVG = Path(__file__).parent.parent / "assets" / "gear.svg"
 KEYS, META, BODY, PROMPT, HERO, CLOCK = 9.5, 10.5, 11.5, 13.5, 20, 40
 
 
@@ -71,6 +70,11 @@ QLineEdit:focus {{ border: 1px solid {POLLEN}; }}
 QLineEdit#ask {{ font-size: {PROMPT}pt; padding: 11px 14px; }}
 QLineEdit#optional {{ background: transparent; border: 1px dashed {LINE}; }}
 QLineEdit#optional:focus {{ border: 1px solid {POLLEN}; }}
+QLabel#tasktitle {{
+    font-size: {HERO}pt; font-weight: 700;
+    border: 1px solid transparent; border-radius: 8px; padding: 0;
+}}
+QLabel#tasktitle:hover {{ border: 1px dashed {LINE}; }}
 QLineEdit#tasktitle {{
     font-size: {HERO}pt; font-weight: 700; background: transparent;
     border: 1px solid transparent; border-radius: 8px; padding: 0 4px; margin-left: -5px;
@@ -89,6 +93,11 @@ QListWidget#history::item:disabled {{ color: {FAINT}; font-size: {KEYS}pt; paddi
 QLabel#detail {{ font-size: {BODY}pt; }}
 QScrollArea#detail, QWidget#detailbody {{ background: transparent; }}
 QScrollArea#page {{ border: none; }}
+QPushButton#more {{
+    background: {RAISED}; color: {TEXT}; border: 1px solid {LINE}; border-radius: 13px;
+    padding: 4px 14px; font-size: {META}pt;
+}}
+QPushButton#more:hover {{ border-color: {MUTED}; }}
 QScrollBar:vertical {{ background: transparent; width: 8px; margin: 4px 2px; }}
 QScrollBar::handle:vertical {{ background: {LINE}; border-radius: 3px; min-height: 30px; }}
 QScrollBar::handle:vertical:hover {{ background: {MUTED}; }}
@@ -104,8 +113,8 @@ QPushButton {{
 }}
 QPushButton:hover {{ border-color: {MUTED}; }}
 QPushButton#primary {{ background: {POLLEN}; color: {INK}; font-weight: 700; border: none; padding: 9px 18px; }}
-QPushButton#good {{ background: {LEAF}; color: {INK}; font-weight: 700; border: none; }}
-QPushButton#stop {{ color: {CALM}; border: 1px solid {CALM}; }}
+QPushButton#good {{ background: transparent; color: {LEAF}; border: 1px solid rgba(92, 201, 138, 0.45); }}
+QPushButton#stop {{ background: {CALM}; color: {INK}; font-weight: 700; border: none; }}
 QPushButton#round {{ color: {POLLEN}; border: 1px solid {POLLEN}; }}
 QPushButton#flow {{ background: {FLOW}; color: {FLOW_INK}; font-weight: 700; border: none; }}
 QPushButton#quiet {{ background: transparent; border: none; color: {MUTED}; padding: 8px 4px; }}
@@ -115,8 +124,11 @@ QPushButton#chip {{
 }}
 QPushButton#chip:checked {{ color: {TEXT}; border: 1px solid {MUTED}; background: {RAISED}; }}
 QPushButton#quiet:hover {{ color: {TEXT}; }}
-QPushButton#gear {{ background: transparent; border: none; border-radius: 8px; padding: 5px; }}
-QPushButton#gear:hover {{ background: {RAISED}; }}
+QPushButton#menu {{
+    background: transparent; border: none; border-radius: 8px; padding: 0 9px 3px 9px;
+    color: {MUTED}; font-size: {PROMPT}pt; font-weight: 700;
+}}
+QPushButton#menu:hover {{ background: {RAISED}; color: {TEXT}; }}
 QPushButton#danger {{ color: {DANGER}; border: 1px solid {DANGER}; }}
 QPushButton#danger:disabled {{ color: {FAINT}; border: 1px solid {LINE}; }}
 QPushButton#forget {{ background: transparent; border: none; color: {MUTED}; padding: 8px 6px; }}
@@ -125,18 +137,19 @@ QPushButton#forget:hover {{ color: {DANGER}; }}
 /* Buttons with a keycap: the label takes the button's colour; the key sits in a small box */
 QPushButton QLabel {{ background: transparent; }}
 QPushButton QLabel#btntext {{ font-size: {BODY}pt; }}
-QPushButton#good QLabel#btntext, QPushButton#flow QLabel#btntext {{ font-weight: 700; color: {INK}; }}
-QPushButton#stop QLabel#btntext {{ color: {CALM}; }}
+QPushButton#stop QLabel#btntext, QPushButton#flow QLabel#btntext {{ font-weight: 700; color: {INK}; }}
+QPushButton#good QLabel#btntext {{ color: {LEAF}; }}
 QPushButton#round QLabel#btntext {{ color: {POLLEN}; }}
 QLabel#keycap {{
     font-size: {KEYS}pt; color: {MUTED}; border: 1px solid {LINE}; border-radius: 5px;
     padding: 1px 6px; min-width: 10px; min-height: 16px; max-height: 18px;
     qproperty-alignment: AlignCenter;
 }}
-QPushButton#good QLabel#keycap, QPushButton#flow QLabel#keycap {{
+QPushButton#stop QLabel#keycap, QPushButton#flow QLabel#keycap {{
     color: {INK}; border: 1px solid rgba(23, 24, 31, 0.35);
 }}
-QPushButton#stop QLabel#keycap {{ color: {CALM}; border: 1px solid rgba(127, 179, 230, 0.45); }}
+QPushButton#good QLabel#keycap {{ color: {LEAF}; border: 1px solid rgba(92, 201, 138, 0.45); }}
+QLabel#btnnote {{ color: {MUTED}; font-size: {KEYS}pt; }}
 QPushButton#round QLabel#keycap {{ color: {POLLEN}; border: 1px solid rgba(242, 177, 52, 0.45); }}
 
 QLabel#clock {{ font-size: {CLOCK}pt; font-weight: 700; color: {POLLEN}; }}
@@ -165,7 +178,8 @@ QLabel#clock, QLabel#miniclock {{ color: {FLOW}; }}
 QLabel#flow {{ color: {FLOW}; font-weight: 600; }}
 QPushButton {{ background: {FLOW_RAISED}; }}
 QPushButton#shrink {{ background: transparent; }}
-QPushButton#good {{ background: {LEAF}; }}
+QPushButton#stop {{ background: {CALM}; }}
+QPushButton#good {{ background: transparent; }}
 QPushButton QLabel {{ background: transparent; }}
 QLineEdit {{ background: {FLOW_RAISED}; border: 1px solid {FLOW}; }}
 """
