@@ -48,7 +48,8 @@ Tasks leave the list when they're done, when they fade (untouched for two weeks)
 let them go (⇧Del in the list). History is kept either way.
 
 ## The menu: tray / menu-bar icon, or ⋯ in the picker
-Click the small "2" icon: start twomins, the At work switch, this week's count, then
+On Linux, left-click the small "2" icon to open twomins and right-click for the menu; on a Mac,
+click it for the menu. The menu has: start twomins, the At work switch, this week's count, then
 **History…**, **How to use…** (tasks and starts, the four steps), **Settings…**, **About
 twomins…** (credits, licence) and **Quit twomins**. The ⋯ in the picker's bottom-right corner
 opens the same items, for when the tray icon is missing or hidden (a Mac's notch). An empty

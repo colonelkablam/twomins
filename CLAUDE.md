@@ -122,7 +122,10 @@ beyond what's passed in. Styling only in `ui/style.py`.
   is running, the hotkey just raises it.
 - **On top:** only the timer and the picker (short-lived; on top so a hotkey or tray open lands
   over your work). Settings, History, How to use and About are ordinary windows, raised and activated when
-  opened.
+  opened. From the tray they close the picker first (`Controller._step_aside()`), or the on-top
+  picker would cover them; from ⋯ they're the picker's children (transient), so they stack
+  above it. Tray clicks: Linux, left = picker and right = menu; a Mac menu-bar icon only opens
+  its menu (its click also sends Trigger, which opened both).
 - **Wayland**: the app sets `QT_QPA_PLATFORM=xcb` (XWayland) automatically, because GNOME
   ignores always-on-top for native Wayland clients. `TWOMIN_NATIVE_WAYLAND=1` disables this.
 - Data: `~/.local/share/twomin/twomin.db`. Config: `~/.config/twomin/config.toml` (`seconds = 120`).
