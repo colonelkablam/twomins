@@ -5,6 +5,7 @@ Emits `start(task_id, title, steps)` and `closed()`. Knows nothing about timers.
 from __future__ import annotations
 
 import random
+import sys
 from datetime import datetime
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
@@ -50,11 +51,21 @@ def _headed(left: QWidget, right: QWidget) -> QHBoxLayout:
 
 # The same list keys on both screens: F2 renames the highlighted thing, ⇧Del hides it
 # (as browsers use Shift+Del to remove a suggestion from a list). Nothing is ever deleted.
-LIST_KEYS = "F2 rename    ⇧Del %s"
+# A Mac's "delete" key is Backspace (forward Delete needs fn), so there it's ⇧⌫ as well.
+MAC = sys.platform == "darwin"
+HIDE_KEY = "⇧⌫" if MAC else "⇧Del"
+LIST_KEYS = f"F2 rename    {HIDE_KEY} %s"
 
 
 def _is_hide(ev) -> bool:
-    return ev.key() == Qt.Key_Delete and bool(ev.modifiers() & Qt.ShiftModifier)
+    keys = (Qt.Key_Delete, Qt.Key_Backspace) if MAC else (Qt.Key_Delete,)
+    return ev.key() in keys and bool(ev.modifiers() & Qt.ShiftModifier)
+
+
+def _is_plain_delete(ev) -> bool:
+    """Delete (or a Mac's delete key) without Shift: does nothing to a task, so say what does."""
+    keys = (Qt.Key_Delete, Qt.Key_Backspace) if MAC else (Qt.Key_Delete,)
+    return ev.key() in keys and not ev.modifiers() & Qt.ShiftModifier
 
 
 def _toggle(text: str, key: str, checked: bool, slot) -> Switch:
@@ -110,6 +121,7 @@ class PickPage(QWidget):
         self.empty.setTextInteractionFlags(Qt.LinksAccessibleByMouse)   # mouse only: keys stay in the box
         self.empty.linkActivated.connect(lambda _: self._how_to())
         self.status = _label("", "meta")
+        self._hinting = False                     # status shows the ⇧Del hint
         footer = _label(keys(("⏎", "choose"), ("Ctrl+R", "pick for me"), ("Ctrl+H", "history"),
                              ("Esc", "close")), "keys")
         footer.setTextFormat(Qt.RichText)
@@ -273,6 +285,16 @@ class PickPage(QWidget):
             self.list.setFocus()                 # ↓ from the text box jumps into the list
             return True
         item = self.list.currentItem()
+        if self._hinting:                          # the ⇧Del hint lasts one key press
+            self._hinting = False
+            self.status.clear()
+        # Plain Delete on a highlighted task: a quiet pointer to ⇧Del, once, then it goes.
+        # In the text box only plain Delete counts (Backspace there is just typing).
+        if item and _is_plain_delete(ev) and (
+                obj is self.list or (not self.edit.text() and ev.key() == Qt.Key_Delete)):
+            self.status.setText(f"{HIDE_KEY} lets it go.")
+            self._hinting = True
+            return True
         # ⇧Del: let the highlighted task go. From the text box only while it's empty, so it
         # never fights with editing what you're typing.
         if item and _is_hide(ev) and (obj is self.list or not self.edit.text()):
