@@ -70,6 +70,16 @@ def _plural(n: int, word: str) -> str:
     return f"{n} {word}{'s' * (n != 1)}"
 
 
+def _over_picker(window) -> None:
+    """Open a window from the picker, above it. The picker is always on top, and GNOME keeps a
+    normal window under it even when it's the picker's own child. On top here can't linger over
+    your work: the window is modal, so the picker can't close while it's open."""
+    window.setWindowFlag(Qt.WindowStaysOnTopHint, True)
+    window.open()
+    window.raise_()
+    window.activateWindow()
+
+
 class PickPage(QWidget):
     chosen = Signal(object)  # Task
     rename = Signal(object)  # Task: open it with the title ready to edit (F2)
@@ -205,16 +215,16 @@ class PickPage(QWidget):
         from .settings import Settings
         self._settings = Settings(self.store, self.window())
         self._settings.data_changed.connect(self.reload)
-        self._settings.open()
+        _over_picker(self._settings)
 
     def _open_history(self) -> None:
         from .history import History
         self._history = History(self.store, self.window())
-        self._history.open()
+        _over_picker(self._history)
 
     def _open_page(self, page) -> None:
         self._page = page                          # How to use / About: read-only
-        page.open()
+        _over_picker(page)
 
     def _how_to(self) -> None:
         from .about import HowTo

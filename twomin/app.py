@@ -144,6 +144,7 @@ class Controller(QObject):
             self.app.quit()
 
     def show_history(self) -> None:
+        self._step_aside()
         from .ui.history import History
         self._history = History(self.store)     # read-only, so fine even mid-timer
         self._history.show()
@@ -152,12 +153,22 @@ class Controller(QObject):
         self._history.activateWindow()
 
     def show_about(self) -> None:
+        self._step_aside()
         from .ui.about import About
         self._show_page(About())
 
     def show_how_to(self) -> None:
+        self._step_aside()
         from .ui.about import HowTo
         self._show_page(HowTo())
+
+    def _step_aside(self) -> None:
+        """Opening History, Settings, How to use or About from the tray closes the picker: the
+        person has switched from starting to something else, and the picker (always on top)
+        would otherwise cover the window they just asked for. From ⋯ in the picker these
+        windows belong to the picker, so they stack above it instead."""
+        if self.popup is not None:
+            self.popup.close()
 
     def _show_page(self, page) -> None:
         self._about = page                       # one read-only page at a time
@@ -170,6 +181,7 @@ class Controller(QObject):
         from .ui.settings import Settings
         if self.busy:                      # never reset under a running timer
             return self.mini.bring_forward()
+        self._step_aside()
         self._settings = Settings(self.store)
         self._settings.data_changed.connect(self._refresh_stats)
         self._settings.uninstalled.connect(self._uninstalled)
@@ -203,8 +215,12 @@ class Controller(QObject):
                   settings=self.show_settings, about=self.show_about, quit_=self.app.quit)
         menu.aboutToShow.connect(self._refresh_stats)
         tray.setContextMenu(menu)
-        tray.activated.connect(
-            lambda r: self.show_popup() if r == QSystemTrayIcon.Trigger else None)
+        # Linux: left click opens the picker, right click the menu. A Mac menu-bar icon only
+        # opens its menu (a click there also sends Trigger, which opened both at once);
+        # "Start twomins" is the menu's first item.
+        if sys.platform != "darwin":
+            tray.activated.connect(
+                lambda r: self.show_popup() if r == QSystemTrayIcon.Trigger else None)
         self._menu = menu  # keep a reference
         tray.show()
         return tray
