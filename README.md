@@ -9,7 +9,7 @@ It is a starting tool, not a to-do list. It counts starts, not completions.
 
 ## Words
 
-- **Task**: the whole blurry pile ("Send ebay item"). It stays until it's done or you let it go.
+- **Task**: the whole thing you're avoiding, however big or vague ("Send ebay item"). It stays until it's done or you let it go.
 - **Start**: one go at a task, from Enter to stopping. A task can have many starts; the weekly
   numbers count starts. (In the code and database: a *session*.)
 - **Actions**: the one to three small physical things you type for a start ("find box", then
@@ -18,7 +18,7 @@ It is a starting tool, not a to-do list. It counts starts, not completions.
 
 ## How a start goes
 
-1. **Super+T.** "What are you avoiding?" Type it messy, or pick one from the list (the few
+1. **Super+T.** "What task are you avoiding?" Type it however it comes to you, or pick one from the list (the few
    tasks you've touched in the last two weeks; type to find older ones). Top right: your
    starts, flows, tasks done and time for the last 7 days. With nothing waiting, it says so.
    - **At work** (switch, Alt+W, or the tray menu): shows only work tasks; unticked you
@@ -46,12 +46,15 @@ It is a starting tool, not a to-do list. It counts starts, not completions.
 Tasks leave the list when they're done, when they fade (untouched for two weeks), or when you
 let them go (⇧Del in the list). History is kept either way.
 
-## The tray / menu-bar icon
-Click the small "2" icon: start twomins, the At work switch, this week's count, **About
-twomins…** (how to use in brief, credits, licence), History, Settings and Quit.
+## The menu: tray / menu-bar icon, or ⋯ in the picker
+Click the small "2" icon: start twomins, the At work switch, this week's count, then
+**History…**, **How to use…** (tasks and starts, the four steps), **Settings…**, **About
+twomins…** (credits, licence) and **Quit twomins**. The ⋯ in the picker's bottom-right corner
+opens the same items, for when the tray icon is missing or hidden (a Mac's notch). An empty
+picker links to **How it works** too.
 
 ## History
-**History** next to the ⚙ in the picker, Ctrl+H, or **History…** in the tray menu. Every task
+**History** next to the ⋯ in the picker, Ctrl+H, or **History…** in the tray menu. Every task
 you've started, newest first (open, done or let go), with a search box at the top that matches
 task names, actions and notes. Choose one to see each start: when, how long, flow, done, the
 actions and any notes. It's for looking back, not managing: nothing in it edits anything.
@@ -68,8 +71,8 @@ actions and any notes. It's for looking back, not managing: nothing in it edits 
 | Alt+H / Alt+S | step tools: half it / split two actions |
 | Alt+W / Alt+A | work switch for what's in front of you: "At work" in the picker, the task's Personal/Work chip on the actions screen / see all (this popup only) |
 | Ctrl+R | pick a task for me |
-| Ctrl+, | settings (also the ⚙ in the picker's corner and the tray menu) |
-| Ctrl+H | history (also "History" next to the ⚙, and the tray menu) |
+| Ctrl+, | settings (also in the ⋯ menu in the picker's corner, and the tray menu) |
+| Ctrl+H | history (also "History" next to the ⋯, and both menus) |
 | ⇧D / ⇧S | whole task done / stop (⇧S is an alias for Esc). Not Ctrl+D/Ctrl+S: those mean close and save elsewhere and get pressed by reflex |
 | N · M · + · U | timer only (no text box there): note · make small / big · another round (= and 2 work too) · undo |
 
@@ -146,7 +149,7 @@ Then press **Super+T** and type what you're avoiding.
 | Other distros or desktops | skipped, with a list of what to install | menu and autostart work everywhere; set the shortcut by hand (the installer prints the command) | not yet |
 
 ### Uninstall
-⚙ Settings → **Uninstall** (click twice), or in a terminal:
+Settings → **Uninstall** (click twice), or in a terminal:
 
     ./uninstall.sh
 
@@ -156,7 +159,7 @@ Delete the twomins folder afterwards; Settings never deletes it, because on a de
 it holds the code.
 
 ## Update
-**A release copy:** ⚙ Settings → **Check for updates** → **Update and restart**. It only
+**A release copy:** Settings → **Check for updates** → **Update and restart**. It only
 goes online when you click, backs up your data first, and links to what's new. Or in a
 terminal: `~/twomins/.venv/bin/twomin --update`. `twomin --version` says which version you have.
 
@@ -171,7 +174,8 @@ Quick test without waiting two minutes: `.venv/bin/twomin --quit; .venv/bin/twom
 (then `.venv/bin/twomin --restart` to bring the tray back).
 
 ## Settings, backups and reset
-⚙ in the picker's bottom-right corner, **Settings…** in the tray menu, or Ctrl+, .
+**Settings…** in the ⋯ menu (the picker's bottom-right corner) or the tray menu, or Ctrl+, .
+If the window is shorter than its contents, **More below ↓** at the bottom says so.
 
 - **Where things are:** your data (with its size and the backups' size), the settings file and
   the app folder, each with an **Open** button.

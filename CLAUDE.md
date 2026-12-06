@@ -22,8 +22,8 @@ Key ideas the app must keep:
 | Idea from the video | How the app implements it |
 |---|---|
 | Starting is costly because of **load** (whole task in your head), **distant reward**, and **relief from avoiding** | Every design choice should lower one of these three costs |
-| Write the task down; it's a "blurry pile" | Picker accepts a messy free-text task ("Write it how it sounds in your head. Messy is fine.") |
-| Ask: "What's the smallest next physical action?" | Shrink screen; hint: "If it feels too small to count, you got it right." |
+| Write the task down; it's a "blurry pile" | Picker asks "What task are you avoiding?" and takes free text ("Type it however it comes to you.") |
+| Ask: "What's the smallest next physical action?" | Shrink screen asks "What's the smallest physical action to move this forward?"; hint: "If it feels too small to count, you got it right." |
 | If the step takes under 2 min, line up 1–2 more | Two optional extra step fields |
 | Real permission to stop when the timer ends | Stopping is **always** a success. No streaks, no failure states, no guilt copy |
 | Go straight in, don't think | Enter starts immediately; no confirmation dialogs |
@@ -96,7 +96,9 @@ twomin/
 │   │                #   (Restore), reset all data, uninstall. Scrolls when the screen is short
 │   ├── shortcut.py  # ctrl("H"): the Control key on both Linux and macOS (Qt's Ctrl is ⌘ on a Mac)
 │   ├── history.py   # History window: every started task + search; read-only
-│   ├── about.py     # "About twomins…" (tray menu only): how to use, credits, MIT/no-liability
+│   ├── menu.py      # the app menu, built once: tray icon and ⋯ in the picker; quit_everywhere()
+│   ├── about.py     # "How to use…" (one task, many starts; the four steps) and "About twomins…"
+│   │                #   (credits, MIT/no-liability): from either menu, never shown by itself
 │   └── style.py     # tokens, type scale, font loading, QSS (the one place for the look)
 └── assets/          # icon.svg, chime.wav
 tests/test_core.py   # core tests (plain asserts; pytest-compatible)
@@ -119,7 +121,7 @@ beyond what's passed in. Styling only in `ui/style.py`.
   keyboard focus reliably on GNOME), hands `start` to the instance, then exits. If a timer
   is running, the hotkey just raises it.
 - **On top:** only the timer and the picker (short-lived; on top so a hotkey or tray open lands
-  over your work). Settings, History and About are ordinary windows, raised and activated when
+  over your work). Settings, History, How to use and About are ordinary windows, raised and activated when
   opened.
 - **Wayland**: the app sets `QT_QPA_PLATFORM=xcb` (XWayland) automatically, because GNOME
   ignores always-on-top for native Wayland clients. `TWOMIN_NATIVE_WAYLAND=1` disables this.
@@ -145,12 +147,18 @@ beyond what's passed in. Styling only in `ui/style.py`.
   hint (top-level `adjustSize()` won't go under 100 px).
 - **Flow is a second reward:** `sessions.flow_seconds` (migration 2) records time in flow;
   `flows_since()` feeds "N starts · M flows this week" (tray, timer, notifications).
-- **Task → actions:** a task is the blurry pile; each session is one start holding the 1–3
+- **Task → actions:** a task is the whole thing, however big or vague; each session is one start holding the 1–3
   physical actions typed for it. Actions are never dismissed: stopping ends the *session*, and the
   Shrink screen lists past actions (`recent_steps()`, distinct step sets with summed time) plus
   `task_totals()` (starts, total time) so they can be picked up again. An earlier action can be
   renamed (`rename_steps`, e.g. typos) or hidden from the list (`sessions.hidden`, migration 4);
   neither deletes anything, so totals never drop.
+- **One menu, two places** (`ui/menu.py` `add_items()`): the tray adds Start, At work and the
+  week's tally above it; the picker's ⋯ shows it as it is, because the tray can be missing (GNOME
+  without the extension) or hidden (a Mac's notch). The empty picker links to "How it works".
+- **Task title** on the actions screen is a `_Title` label (wraps to two lines, then "…") that
+  swaps to the `QLineEdit` on click, ⇧Tab or F2. Only an opened title renames (`_title_open`):
+  Enter moves focus to the step box before `editingFinished` runs, so `hasFocus()` can't be used.
 - **Picker list is short by design:** `open_tasks()` shows at most 5 tasks touched in the last 14
   days. Older ones fade without any flag; `search_open()` (used as soon as you type) covers all open
   tasks. `let_go` hides a task for good without calling it done.
@@ -200,8 +208,8 @@ One scheme across the app. Keep new keys inside it.
 | Alt+H / Alt+S | step tools: half it / split two actions |
 | Alt+W / Alt+A | work switch for what's in front of you: "At work" in the picker, the task's Personal/Work chip on the actions screen / see all (this popup only) |
 | Ctrl+R | pick a task for me. Every Ctrl shortcut is built with `ui/shortcut.ctrl()`: the Control key on macOS too, never ⌘ (⌘H hides apps). ⌘, is an extra alias for Settings on a Mac |
-| Ctrl+, | settings (also the ⚙ in the picker's corner and the tray menu) |
-| Ctrl+H | history (also "History" next to the ⚙, and the tray menu) |
+| Ctrl+, | settings (also in the ⋯ menu in the picker's corner, and the tray menu) |
+| Ctrl+H | history (also "History" next to the ⋯, and both menus) |
 | ⇧D / ⇧S | whole task done / stop (⇧S is an alias for Esc). Not Ctrl+D/Ctrl+S: those mean close and save elsewhere and get pressed by reflex |
 | N · M · + · U | timer only (no text box there): note · make small / big · another round (= and 2 work too) · undo |
 
@@ -303,7 +311,7 @@ Work in this order. Each item should be usable before starting the next.
   (and a clinician if it's nearly every task), not a score.
 - **Installer: more distros/desktops** (Arch, openSUSE; KDE/Cinnamon hotkeys): one adapter each.
 - **Maybe:** "reopen" a finished task when its title is typed again (keeps notes + step history).
-- **Settings window (started):** ⚙ in the picker corner, tray "Settings…", Ctrl+, . Refused while
+- **Settings window (started):** ⋯ menu in the picker corner, tray "Settings…", Ctrl+, . Refused while
   a timer runs. Has:
   - where things are: data (with sizes), config, app folder, each with Open;
   - backups: "Back up now" (`by-hand` label); weekly `Store.auto_backup()` from the instance

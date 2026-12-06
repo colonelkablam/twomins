@@ -9,8 +9,6 @@ enough. Never closed from inside its own handlers.
 """
 from __future__ import annotations
 
-import subprocess
-import sys
 import threading
 from pathlib import Path
 
@@ -85,12 +83,7 @@ def _starts(n: int | None) -> str:
     return "can't be read" if n is None else f"{n} start{'' if n == 1 else 's'}"
 
 
-def _quit_everywhere() -> None:
-    """After uninstalling: stop the instance (this may be the hotkey's popup process, not the
-    instance), then this process."""
-    subprocess.Popen([sys.executable, "-m", "twomin", "--quit"], start_new_session=True,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    QApplication.quit()
+from .menu import quit_everywhere as _quit_everywhere   # after uninstalling
 
 
 class Settings(QDialog):
@@ -120,6 +113,15 @@ class Settings(QDialog):
         body = QWidget(objectName="pagebody")
         self.scroll.setWidget(body)
         outer.addWidget(self.scroll, 1)
+        # Says there's more below while there is: the window can be shorter than its contents
+        # (small screens), and a thin scrollbar alone is easy to miss. In the footer, so it
+        # never covers anything. Click to scroll down.
+        self.more = QPushButton("More below  ↓", objectName="more")
+        self.more.setFocusPolicy(Qt.NoFocus)
+        self.more.clicked.connect(self._scroll_down)
+        bar = self.scroll.verticalScrollBar()
+        bar.valueChanged.connect(self._place_more)
+        bar.rangeChanged.connect(self._place_more)
         lay = QVBoxLayout(body)
         lay.setContentsMargins(26, 22, 26, 10)
         lay.setSpacing(8)
@@ -223,6 +225,7 @@ class Settings(QDialog):
         lay.addStretch(1)
         bottom = QHBoxLayout()
         bottom.setContentsMargins(26, 4, 26, 14)
+        bottom.addWidget(self.more)
         bottom.addStretch(1)
         bottom.addWidget(self.close_btn)
         outer.addLayout(bottom)
@@ -244,6 +247,14 @@ class Settings(QDialog):
         self._fill_backups()
         self.setFixedWidth(480)
         QTimer.singleShot(0, self.adjustSize)
+
+    def _scroll_down(self) -> None:
+        bar = self.scroll.verticalScrollBar()
+        bar.setValue(bar.value() + bar.pageStep() * 3 // 4)
+
+    def _place_more(self, *_) -> None:
+        bar = self.scroll.verticalScrollBar()
+        self.more.setVisible(bar.value() < bar.maximum() - 4)
 
     def sizeHint(self):                                  # all of it, unless the screen is smaller
         hint = super().sizeHint()

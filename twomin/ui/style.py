@@ -32,7 +32,6 @@ BG, PANEL, FG, ACCENT, GOOD = INK, RAISED, TEXT, POLLEN, LEAF
 # ---- type: one family, one scale (pt)
 FONT = "Atkinson Hyperlegible Next"
 FONT_FILE = Path(__file__).parent.parent / "assets" / "AtkinsonHyperlegibleNext.ttf"
-GEAR_SVG = Path(__file__).parent.parent / "assets" / "gear.svg"
 KEYS, META, BODY, PROMPT, HERO, CLOCK = 9.5, 10.5, 11.5, 13.5, 20, 40
 
 
@@ -71,6 +70,11 @@ QLineEdit:focus {{ border: 1px solid {POLLEN}; }}
 QLineEdit#ask {{ font-size: {PROMPT}pt; padding: 11px 14px; }}
 QLineEdit#optional {{ background: transparent; border: 1px dashed {LINE}; }}
 QLineEdit#optional:focus {{ border: 1px solid {POLLEN}; }}
+QLabel#tasktitle {{
+    font-size: {HERO}pt; font-weight: 700;
+    border: 1px solid transparent; border-radius: 8px; padding: 0;
+}}
+QLabel#tasktitle:hover {{ border: 1px dashed {LINE}; }}
 QLineEdit#tasktitle {{
     font-size: {HERO}pt; font-weight: 700; background: transparent;
     border: 1px solid transparent; border-radius: 8px; padding: 0 4px; margin-left: -5px;
@@ -89,6 +93,11 @@ QListWidget#history::item:disabled {{ color: {FAINT}; font-size: {KEYS}pt; paddi
 QLabel#detail {{ font-size: {BODY}pt; }}
 QScrollArea#detail, QWidget#detailbody {{ background: transparent; }}
 QScrollArea#page {{ border: none; }}
+QPushButton#more {{
+    background: {RAISED}; color: {TEXT}; border: 1px solid {LINE}; border-radius: 13px;
+    padding: 4px 14px; font-size: {META}pt;
+}}
+QPushButton#more:hover {{ border-color: {MUTED}; }}
 QScrollBar:vertical {{ background: transparent; width: 8px; margin: 4px 2px; }}
 QScrollBar::handle:vertical {{ background: {LINE}; border-radius: 3px; min-height: 30px; }}
 QScrollBar::handle:vertical:hover {{ background: {MUTED}; }}
@@ -115,8 +124,11 @@ QPushButton#chip {{
 }}
 QPushButton#chip:checked {{ color: {TEXT}; border: 1px solid {MUTED}; background: {RAISED}; }}
 QPushButton#quiet:hover {{ color: {TEXT}; }}
-QPushButton#gear {{ background: transparent; border: none; border-radius: 8px; padding: 5px; }}
-QPushButton#gear:hover {{ background: {RAISED}; }}
+QPushButton#menu {{
+    background: transparent; border: none; border-radius: 8px; padding: 0 9px 3px 9px;
+    color: {MUTED}; font-size: {PROMPT}pt; font-weight: 700;
+}}
+QPushButton#menu:hover {{ background: {RAISED}; color: {TEXT}; }}
 QPushButton#danger {{ color: {DANGER}; border: 1px solid {DANGER}; }}
 QPushButton#danger:disabled {{ color: {FAINT}; border: 1px solid {LINE}; }}
 QPushButton#forget {{ background: transparent; border: none; color: {MUTED}; padding: 8px 6px; }}

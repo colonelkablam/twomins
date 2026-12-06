@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 from . import macos, notify
 from .core.models import DONE, EARLY, STOPPED
 from .core.store import Store
+from .ui.menu import add_items
 from .ui.mini import MiniTimer
 from .ui.popup import Popup
 
@@ -152,11 +153,18 @@ class Controller(QObject):
 
     def show_about(self) -> None:
         from .ui.about import About
-        self._about = About()
-        self._about.show()
+        self._show_page(About())
+
+    def show_how_to(self) -> None:
+        from .ui.about import HowTo
+        self._show_page(HowTo())
+
+    def _show_page(self, page) -> None:
+        self._about = page                       # one read-only page at a time
+        page.show()
         macos.activate()
-        self._about.raise_()
-        self._about.activateWindow()
+        page.raise_()
+        page.activateWindow()
 
     def show_settings(self) -> None:
         from .ui.settings import Settings
@@ -186,19 +194,13 @@ class Controller(QObject):
         self._work_action = QAction("At work", menu, checkable=True,
                                     toggled=lambda v: v != self.at_work and self.set_at_work(v))
         self._stats = QAction("", menu, enabled=False)
-        quit_ = QAction("Quit", menu, triggered=self.app.quit)
-        settings = QAction("Settings…", menu, triggered=self.show_settings)
-        history = QAction("History…", menu, triggered=self.show_history)
-        about = QAction("About twomins…", menu, triggered=self.show_about)
         menu.addAction(go)
         menu.addAction(self._work_action)
         menu.addSeparator()
         menu.addAction(self._stats)
         menu.addSeparator()
-        menu.addAction(about)
-        menu.addAction(history)
-        menu.addAction(settings)
-        menu.addAction(quit_)
+        add_items(menu, history=self.show_history, how_to=self.show_how_to,
+                  settings=self.show_settings, about=self.show_about, quit_=self.app.quit)
         menu.aboutToShow.connect(self._refresh_stats)
         tray.setContextMenu(menu)
         tray.activated.connect(
