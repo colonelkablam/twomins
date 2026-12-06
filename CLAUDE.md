@@ -143,8 +143,9 @@ beyond what's passed in. Styling only in `ui/style.py`.
   by the instance (`Controller.prefer_compact`, like "At work", reset on restart): the next timer
   goes small after the "Started ✓" flash. The beep and N open it up without changing the choice;
   after keep going / another round / a note it goes back to what they chose. `_show()` sets
-  hidden pages to `Ignored` so the stack sizes to the current one, and sizes the strip from its
-  hint (top-level `adjustSize()` won't go under 100 px).
+  hidden pages to `Ignored` and sets the window's height from the current view alone (its
+  height-for-width): the stack's own counts hidden views too, which made the running timer as
+  tall as the finish screen, and top-level `adjustSize()` won't go under 100 px.
 - **Flow is a second reward:** `sessions.flow_seconds` (migration 2) records time in flow;
   `flows_since()` feeds "N starts · M flows this week" (tray, timer, notifications).
 - **Task → actions:** a task is the whole thing, however big or vague; each session is one start holding the 1–3
