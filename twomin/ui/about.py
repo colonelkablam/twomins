@@ -35,7 +35,7 @@ TASKS = [
     "A <b>start</b> is two minutes on one small physical action for it.",
     "Most tasks take several starts, and each one counts. Stopping is always fine: the task "
     "waits, with its earlier actions and notes. It leaves the list only when you mark it "
-    "“Whole task done”.",
+    "“Whole task finished”.",
 ]
 STEPS = [
     "Pick the task, or type a new one however it comes to you.",

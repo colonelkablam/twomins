@@ -62,6 +62,19 @@ def _btn(text: str, name: str = "", slot=None, key: str = "") -> QPushButton:
     return b
 
 
+def _ending_buttons(lay: QVBoxLayout, stop, done) -> None:
+    """Stop (filled calm blue: the normal way out) and whole task finished (quiet green: rare).
+    Each says what it ends, so finishing the *action* isn't mistaken for finishing the task."""
+    for text, name, slot, key, note in (
+            ("Stop for now ✓", "stop", stop, "Esc", "The task stays for next time."),
+            ("Whole task finished ✓", "good", done, "⇧D", "Takes it off your list.")):
+        lay.addWidget(_btn(text, name, slot, key))
+        hint = _lab(note, "btnnote")
+        hint.setAlignment(Qt.AlignCenter)
+        lay.addWidget(hint)
+        lay.addSpacing(2)
+
+
 class MiniTimer(QWidget):
     beeped = Signal()
     note = Signal(str)
@@ -133,8 +146,7 @@ class MiniTimer(QWidget):
         rl.addWidget(self.pad)
         self.saved = _lab("", "hint")
         rl.addWidget(self.saved)
-        rl.addWidget(_btn("Stop for now ✓", "stop", self._stop, "Esc"))
-        rl.addWidget(_btn("Whole task done ✓", "good", self._done, "⇧D"))
+        _ending_buttons(rl, self._stop, self._done)
         rl.addWidget(_lab(keys(("N", "note"), ("M", "make small"), ("⇧S", "also stops")), "keys"))
         self.week_lab = _lab(week, "meta")
         rl.addWidget(self.week_lab)
@@ -160,15 +172,14 @@ class MiniTimer(QWidget):
         fl.addWidget(_btn("✦ Keep going", "flow", self._keep_going, "⏎"))
         rnd = f"{seconds // 60} min" if seconds % 60 == 0 else Countdown.fmt(seconds)
         fl.addWidget(_btn(f"+{rnd}", "round", self._another_round, "+"))
-        fl.addWidget(_btn("Stop for now ✓", "stop", self._stop, "Esc"))
-        fl.addWidget(_btn("Whole task done ✓", "good", self._done, "⇧D"))
+        _ending_buttons(fl, self._stop, self._done)
         fl.addWidget(_lab(keys(("⏎", "keep going, no more beeps"), ("+", "another round")), "keys"))
 
         # --- UNDO: a short grace period after "done"
         und = QWidget()
         ul = QVBoxLayout(und)
         ul.addWidget(_lab("Started and finished ✓", "win"))
-        ul.addWidget(_lab(f"Whole task done. {week}.", "muted"))
+        ul.addWidget(_lab(f"Whole task finished. {week}.", "muted"))
         ul.addWidget(_btn("Undo", slot=self._undo, key="U"))
         ul.addWidget(_lab(keys(("U or Esc", "undo"), ("⏎", "close now")) + "&nbsp;&nbsp;&nbsp;&nbsp;closes in a moment", "keys"))
         self.undo_timer = QTimer(self, singleShot=True, interval=UNDO_MS,

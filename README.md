@@ -41,7 +41,8 @@ It is a starting tool, not a to-do list. It counts starts, not completions.
      counted as its own reward.
    - **+2 min** (+): another round with a beep.
    - **Stop for now** (Esc): always a win. The task stays in your list for next time.
-   - **Whole task done** (⇧D, any time): five seconds to undo with U.
+   - **Whole task finished** (⇧D, any time; a quiet green button, so finishing the action
+     isn't mistaken for finishing the task): five seconds to undo with U.
 
 Tasks leave the list when they're done, when they fade (untouched for two weeks), or when you
 let them go (⇧Del in the list). History is kept either way.

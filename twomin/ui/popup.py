@@ -339,7 +339,7 @@ def _dur(seconds: int | float) -> str:
     return f"{m} min" if m < 60 else f"{m // 60} h {m % 60:02d} min"
 
 
-STEP_HINT = "e.g. open laptop, search “car service near me”"
+STEP_HINT = "e.g. find the vet’s number in my phone"
 
 
 class _Title(QLabel):
