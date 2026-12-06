@@ -277,6 +277,10 @@ clone of the same GitHub repo.
 3. **Report** what changed and how it was checked, then wait. Tags are pushed by Nick: a cloud
    Claude session can push its own branch and merge PRs, but its proxy refuses tag pushes. **Commit and push only when Nick
    says "commit and push".** One commit per round, a descriptive message, then `git push`.
+   **One branch per piece of work**, cut from up-to-date main: `feature/<name>` (new, user-visible),
+   `fix/<name>` (something broken, nits included), `chore/<name>` (docs, CI, installer, refactors
+   with no visible change). Short kebab-case names. Merge by PR, then delete the branch; the
+   next piece of work starts a new one. Branch deletes and tags are Nick's (the proxy refuses both).
 4. **Nick updates and tries it** on the real desktop:
    ```bash
    cd ~/Projects/twomins && git pull && .venv/bin/twomin --restart
