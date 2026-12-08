@@ -436,6 +436,7 @@ class _Elided(QLabel):
 class ShrinkPage(QWidget):
     go = Signal(list)
     back = Signal()
+    later = Signal()                      # keep the task (and what's typed) without starting
 
     def __init__(self, store: Store, seconds: int = 120):
         super().__init__()
@@ -460,6 +461,8 @@ class ShrinkPage(QWidget):
         self.start_btn = start
         self.editing: list[str] | None = None     # steps of an earlier action being renamed
         back = QPushButton("← Back", objectName="quiet")
+        later = QPushButton("Keep for later", objectName="quiet")
+        later.setToolTip("Saves the task and what you've typed. Nothing is counted.")
         self.tally = _score()
 
         # Past actions: every earlier start of this task, newest first. Click or ↑/↓ to reuse.
@@ -525,6 +528,8 @@ class ShrinkPage(QWidget):
         row = QHBoxLayout()
         row.addWidget(back)
         row.addStretch(1)
+        row.addWidget(later)
+        row.addSpacing(8)
         row.addWidget(start)
         lay.addLayout(row)
         footer = _label(keys(("⏎", "start"), ("Tab", "next box"), ("↓↑", "earlier"),
@@ -543,6 +548,7 @@ class ShrinkPage(QWidget):
             e.installEventFilter(self)
         start.clicked.connect(lambda: QTimer.singleShot(0, self._go))
         back.clicked.connect(self.back)
+        later.clicked.connect(lambda: QTimer.singleShot(0, self.later.emit))   # it closes the popup
         QWidget.setTabOrder(self.title_lab, self.step1)    # ⇧Tab from step 1 → rename
         QWidget.setTabOrder(self.step1, self.step2)
         QWidget.setTabOrder(self.step2, self.step3)
@@ -570,7 +576,9 @@ class ShrinkPage(QWidget):
         self.step1.setPlaceholderText(STEP_HINT)
         self.history = self.store.recent_steps(task.id)
         self.pos = -1
-        self.draft = ["", "", ""]
+        self.draft = (self.store.draft(task.id) + ["", "", ""])[:3]   # kept from last time
+        for box, text in zip(self._boxes(), self.draft):
+            box.setText(text)
         self._fill_past(task)
         bits = []
         notes = self.store.notes_for(task.id)[-3:]
@@ -803,6 +811,14 @@ class ShrinkPage(QWidget):
         else:
             self.past.setCurrentRow(new)               # highlight what's in the boxes
 
+    def keep_draft(self) -> None:
+        """Leaving without starting: keep your own typing (not a recalled or renamed action)."""
+        if self.task is None:
+            return
+        own = self.draft if self.pos != -1 or self.editing is not None else \
+            [b.text() for b in self._boxes()]
+        self.store.save_draft(self.task.id, [t.strip() for t in own])
+
     def _go(self) -> None:
         steps = [e.text().strip() for e in (self.step1, self.step2, self.step3) if e.text().strip()]
         if self.editing is not None:              # Enter in rename mode saves, never starts
@@ -843,6 +859,7 @@ class Popup(QWidget):
         self.pick.chosen.connect(self._to_shrink)
         self.pick.rename.connect(lambda t: (self._to_shrink(t), self.shrink.rename_task()))
         self.shrink.back.connect(self._to_pick)
+        self.shrink.later.connect(self.close)            # closeEvent keeps the draft
         self.shrink.go.connect(self._go)
         QShortcut(QKeySequence(Qt.Key_Escape), self, activated=lambda: QTimer.singleShot(0, self._escape))
 
@@ -859,6 +876,7 @@ class Popup(QWidget):
         self.stack.setCurrentWidget(self.shrink)
 
     def _to_pick(self) -> None:
+        self.shrink.keep_draft()
         self.pick.reload()
         self.stack.setCurrentWidget(self.pick)
         self.pick.focus()
@@ -878,5 +896,7 @@ class Popup(QWidget):
         self.close()
 
     def closeEvent(self, ev):
+        if self.stack.currentWidget() is self.shrink and not self._started:
+            self.shrink.keep_draft()
         self.closed.emit()
         super().closeEvent(ev)
