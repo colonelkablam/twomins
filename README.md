@@ -23,7 +23,9 @@ It is a starting tool, not a to-do list. It counts starts, not completions.
    starts, flows, tasks done and time for the last 7 days. With nothing waiting, it says so.
    - **At work** (switch, Alt+W, or the tray menu): shows only work tasks; unticked you
      see only personal ones. It starts unticked every time the app starts, and unticks itself
-     after the laptop has slept for 4+ hours. **See all** (Alt+A) shows both, just this once.
+     after the laptop has slept for 4+ hours. **See all** (Alt+A) shows both, just this once,
+     with each task's side. Only one switch is on at a time: See all shows At work off, and
+     turning See all off (or the next popup) puts you back on the side you were on.
 2. **The actions screen.** The task name is at the top (click it to rename), with a
    Personal/Work chip next to it (click or Alt+W to move the task to the other side). Type the smallest
    next physical action. If it feels too small to count, you got it right.

@@ -11,7 +11,7 @@ from datetime import datetime
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QMenu, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
+    QCheckBox, QMenu, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
     QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
 )
 
@@ -75,6 +75,15 @@ def _toggle(text: str, key: str, checked: bool, slot) -> Switch:
     box.setToolTip(key)
     box.toggled.connect(slot)
     return box
+
+
+def _show(box: Switch, on: bool) -> None:
+    """Set a switch's look without running its slot."""
+    if box.isChecked() != on:
+        box.blockSignals(True)
+        QCheckBox.setChecked(box, on)        # the plain setter: the knob still slides
+        box.blockSignals(False)
+        box._slide(on)
 
 
 def _plural(n: int, word: str) -> str:
@@ -197,8 +206,7 @@ class PickPage(QWidget):
             rl.setSpacing(2)
             rl.addWidget(_Elided(t.title, "rowtitle"))      # a long title ends in "…"
             other = "   (work)" if t.work else "   (personal)"
-            rl.addWidget(_Elided(_task_line(t) + (other if self.see_all and t.work != self.at_work
-                                                  else ""), "rowmeta"))
+            rl.addWidget(_Elided(_task_line(t) + (other if self.see_all else ""), "rowmeta"))
             row.ensurePolished()
             it = QListWidgetItem()
             it.setData(Qt.UserRole, t)
@@ -257,13 +265,20 @@ class PickPage(QWidget):
     def _side(self) -> bool | None:
         return None if self.see_all else self.at_work
 
+    # The two switches never show on together. "At work" is the instance's (kept all day);
+    # "See all" is this popup's, so while it's on At work only *shows* off: unticking See all
+    # (or the next popup) brings back the side you were on, and new tasks still go there.
     def _set_work(self, value: bool) -> None:
+        if self.see_all:                     # ticking At work while seeing all: back to one side
+            self.see_all = False
+            _show(self.all_box, False)
         self.at_work = value
         self.work_changed.emit(value)
         self.reload()
 
     def _set_all(self, value: bool) -> None:
         self.see_all = value
+        _show(self.work_box, self.at_work and not value)
         self.reload()
 
     def _show_week(self) -> None:
