@@ -45,6 +45,7 @@ MIGRATIONS = [
     "ALTER TABLE tasks ADD COLUMN nudge TEXT",  # 3: unused (close-based offer was removed)
     "ALTER TABLE sessions ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0",  # 4: hidden from reuse
     "ALTER TABLE tasks ADD COLUMN work INTEGER NOT NULL DEFAULT 0",  # 5: work side (else personal)
+    "ALTER TABLE tasks ADD COLUMN draft TEXT",  # 6: actions typed but not started yet
 ]
 
 # Open tasks, newest-touched first. "touched" = last start, or creation if never started.
@@ -183,12 +184,23 @@ class Store:
         self.db.execute("UPDATE tasks SET done=1 WHERE id=?", (task_id,))
         self.db.commit()
 
+    def save_draft(self, task_id: int, steps: list[str]) -> None:
+        """Keep the actions typed for a task that wasn't started, for next time. Empty clears."""
+        text = "\n".join(steps).strip()
+        self.db.execute("UPDATE tasks SET draft=? WHERE id=?", (text or None, task_id))
+        self.db.commit()
+
+    def draft(self, task_id: int) -> list[str]:
+        row = self.db.execute("SELECT draft FROM tasks WHERE id=?", (task_id,)).fetchone()
+        return row[0].split("\n") if row and row[0] else []
+
     # ---- sessions
     def start_session(self, task_id: int, steps: list[str]) -> Session:
         cur = self.db.execute(
             "INSERT INTO sessions(task_id, steps) VALUES (?, ?)",
             (task_id, "\n".join(steps)),
         )
+        self.db.execute("UPDATE tasks SET draft=NULL WHERE id=?", (task_id,))   # started: used
         self.db.commit()
         return Session(cur.lastrowid, task_id, steps)
 

@@ -158,6 +158,12 @@ beyond what's passed in. Styling only in `ui/style.py`.
   `task_totals()` (starts, total time) so they can be picked up again. An earlier action can be
   renamed (`rename_steps`, e.g. typos) or hidden from the list (`sessions.hidden`, migration 4);
   neither deletes anything, so totals never drop.
+- **Keep for later** (actions screen, quiet, left of Start; no key): closes the popup without a
+  start. The task already exists (it's saved when chosen in the picker). Whatever you typed in the
+  boxes yourself is kept as `tasks.draft` (migration 6) whenever you leave without starting
+  (Keep for later, ← Back, Esc, close) and fills the boxes next time; `start_session()` clears it.
+  A recalled or renamed earlier action is never saved as a draft. No message, no marker: an
+  unstarted task looks like any other.
 - **One menu, two places** (`ui/menu.py` `add_items()`): the tray adds Start, At work and the
   week's tally above it; the picker's ⋯ shows it as it is, because the tray can be missing (GNOME
   without the extension) or hidden (a Mac's notch). The empty picker links to "How it works".

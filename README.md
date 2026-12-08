@@ -32,6 +32,8 @@ It is a starting tool, not a to-do list. It counts starts, not completions.
      the list; right-click for both. Hidden or renamed, its time still counts.
    - Quiet hints: "Make it physical" for vague steps, "Split it" (Alt+S) for two actions in
      one. Alt+H if the step feels too big: it asks for half of it.
+   - Not now? **Keep for later** closes it. The task is saved from the moment you type it,
+     and what you typed in the boxes is there next time. Nothing is counted either way.
 3. **Enter starts the timer.** "Started ✓" straight away: that's the win. The small window
    sits in the corner, always on top. N opens a notepad to offload things. **M** (or –) shrinks
    it to a small strip with just the clock and your action; it opens up again at the beep, and
