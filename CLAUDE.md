@@ -186,7 +186,10 @@ beyond what's passed in. Styling only in `ui/style.py`.
   the tray's "At work" item, or the `set_work` IPC command from a Super+T popup (`status` returns
   it). `_check_sleep()` unticks it after the laptop was asleep > 4 h (a wall-clock jump between
   60 s ticks); inactivity alone doesn't. The picker and search show only the current side; "See
-  all" (Alt+A) shows both for that popup only. Weekly totals stay combined.
+  all" (Alt+A) shows both for that popup only. Weekly totals stay combined. The two switches never
+  show on together: ticking At work turns See all off; See all only *shows* At work off
+  (`_show()`, `at_work` unchanged), so new tasks still take the remembered side and unticking
+  See all restores it. In See all every row says its side.
 - **macOS:** same code, small seams. `macos.hide_dock_icon()` after QApplication (menu-bar app;
   without it every popup shows a "Python" Dock icon); `macos.activate()` in `Popup.present()` /
   `bring_forward()` / History / Settings. The instance shows the picker when the app is reopened
