@@ -126,6 +126,21 @@ def test_hide_and_rename_actions():
     assert s.task_totals(a.id) == (3, 180)                              # time still counts
 
 
+def test_draft_kept_until_started():
+    s = Store(":memory:")
+    a = s.add_task("Book the vet")
+    assert s.draft(a.id) == []
+    s.save_draft(a.id, ["find the vet's number", "", ""])
+    assert s.draft(a.id) == ["find the vet's number"]
+    assert s.task_totals(a.id)[0] == 0 and s.open_tasks()[0].id == a.id   # kept, no start counted
+    s.save_draft(a.id, ["open phone", "", "find number"])
+    assert s.draft(a.id) == ["open phone", "", "find number"]               # box positions kept
+    s.start_session(a.id, ["open phone", "find number"])
+    assert s.draft(a.id) == []                                              # used once started
+    s.save_draft(a.id, ["x"]); s.save_draft(a.id, ["", "", ""])
+    assert s.draft(a.id) == []                                              # emptied boxes clear it
+
+
 def test_work_and_personal_sides():
     s = Store(":memory:")
     home = s.add_task("Email the landlord")                  # personal is the default
@@ -391,4 +406,4 @@ def test_delete_backup():
 
 if __name__ == "__main__":
     test_countdown(); test_store(); test_recent_steps(); test_close_orphans()
-    test_migrates_old_db(); test_short_list_search_and_let_go(); test_flows_counted(); test_week_totals(); test_step_checks(); test_hide_and_rename_actions(); test_work_and_personal_sides(); test_reset_backs_up_first(); test_done_counted(); test_history(); test_paths(); test_updates(); test_backup_label(); test_backups_listed_and_restored(); test_uninstall_keeps_or_deletes_data(); test_weekly_backups(); test_delete_backup(); print("ok")
+    test_migrates_old_db(); test_short_list_search_and_let_go(); test_flows_counted(); test_week_totals(); test_step_checks(); test_hide_and_rename_actions(); test_draft_kept_until_started(); test_work_and_personal_sides(); test_reset_backs_up_first(); test_done_counted(); test_history(); test_paths(); test_updates(); test_backup_label(); test_backups_listed_and_restored(); test_uninstall_keeps_or_deletes_data(); test_weekly_backups(); test_delete_backup(); print("ok")
